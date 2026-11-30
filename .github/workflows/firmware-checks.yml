@@ -11,6 +11,7 @@ on:
     branches:
       - main
       - ember-game
+      - shibapingmi-game
     paths-ignore:
       - "docs/**"
       - "plays/**"
