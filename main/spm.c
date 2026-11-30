@@ -295,6 +295,17 @@ static void build_ui(void) {
     l_hint  = mk_label(scr, 8, 302, 224);
     l_toast = mk_label(scr, 8, 276, 224);
     lv_obj_set_style_text_color(l_toast, lv_color_hex(0xE8B260), 0);
+
+    /* 资源诊断：确认对象创建成功、贴图/字库数据真的落地（黑屏定位用） */
+    ESP_LOGI(TAG, "ui obj scr=%p kids=%d bg=%p cat=%p top=%p panel=%p scene=%p opts=%p hint=%p toast=%p",
+             (void*)scr, lv_obj_get_child_cnt(scr), (void*)bg_img, (void*)cat_img,
+             (void*)l_top, (void*)panel, (void*)l_scene, (void*)l_opts, (void*)l_hint, (void*)l_toast);
+    ESP_LOGI(TAG, "res bg_head=%02X%02X%02X%02X magic=%08lx cf=%d %dx%d stride=%d font_lh=%d glyphfn=%p",
+             ((const uint8_t*)spm_bg_dsc.data)[0], ((const uint8_t*)spm_bg_dsc.data)[1],
+             ((const uint8_t*)spm_bg_dsc.data)[2], ((const uint8_t*)spm_bg_dsc.data)[3],
+             (unsigned long)spm_bg_dsc.header.magic, (int)spm_bg_dsc.header.cf,
+             spm_bg_dsc.header.w, spm_bg_dsc.header.h, spm_bg_dsc.header.stride,
+             spm_cjk_16.line_height, (const void*)spm_cjk_16.get_glyph_dsc);
     need_refresh = true;
 }
 
