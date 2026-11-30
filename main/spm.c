@@ -325,7 +325,7 @@ void spm_on_key(bsp_btn_t btn, bsp_btn_ev_t ev, void *user) {
 void spm_app_start(void) {
     s_btn_q = xQueueCreate(16, sizeof(btn_ev_t));
     memset(&st, 0, sizeof(st));
-    spm_init(&st, 20261130);
+    spm_init(&st, 0x5A11); /* 固定种子，开机首夜事件可复现 */
     spm_draw_events(&st);
     if (bsp_lvgl_lock(1000)) { build_ui(); bsp_lvgl_unlock(); }
     bsp_button_init(spm_on_key, NULL);

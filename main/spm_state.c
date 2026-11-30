@@ -6,7 +6,7 @@
 
 /* ---------- 静态事件表（18 条，与灰盒 EVENTS 一一对应） ---------- */
 /* 效果宏：money, energy, flags, ties(7) */
-#define E0  0,0,0,{0,0,0,0,0,0,0}
+#define E0  { 0, 0, 0, { 0,0,0,0,0,0,0 } }
 
 static const spm_event_t EVENTS[] = {
 /* 0 landlord_rent */
