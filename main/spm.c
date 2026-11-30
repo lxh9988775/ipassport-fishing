@@ -51,12 +51,12 @@ static uint32_t anim_tick = 0;
 
 /* UI 对象 */
 static lv_obj_t *bg_img, *cat_img;
-static lv_obj_t *l_top, *l_rent, *l_scene, *l_opts, *l_hint, *l_toast, *l_cat;
+static lv_obj_t *l_top, *l_rent, *l_scene, *l_opts, *l_hint, *l_toast;
 
 /* 快照（上次真正写入的字符串）+ 本次要显示的内容（tmp） */
 #define BUF 200
-static char last_top[BUF], last_rent[BUF], last_scene[BUF], last_opts[BUF], last_hint[BUF], last_toast[BUF], last_cat[BUF];
-static char tmp_top[BUF], tmp_rent[BUF], tmp_scene[BUF], tmp_opts[BUF], tmp_hint[BUF], tmp_toast[BUF], tmp_cat[BUF];
+static char last_top[BUF], last_rent[BUF], last_scene[BUF], last_opts[BUF], last_hint[BUF], last_toast[BUF];
+static char tmp_top[BUF], tmp_rent[BUF], tmp_scene[BUF], tmp_opts[BUF], tmp_hint[BUF], tmp_toast[BUF];
 static const void *s_cat_src = NULL;
 static int  s_cat_y = -1;
 
@@ -223,9 +223,6 @@ static void build_text(void) {
         snprintf(tmp_hint, BUF, "○ 重新开始");
     }
 
-    if (st.cat_well<=1) snprintf(tmp_cat,BUF,"猫蔫蔫的");
-    else if (st.cat_well>=4) snprintf(tmp_cat,BUF,"猫很精神");
-    else snprintf(tmp_cat,BUF,"猫在窗边");
 }
 
 static void refresh_ui(void) {
@@ -236,7 +233,6 @@ static void refresh_ui(void) {
     set_text_if(l_opts, last_opts, tmp_opts);
     set_text_if(l_hint, last_hint, tmp_hint);
     set_text_if(l_toast,last_toast,tmp_toast);
-    set_text_if(l_cat,  last_cat,  tmp_cat);
     /* toast 是一次性的：显示后清空 tmp，下次无新 toast 时不再显示 */
     tmp_toast[0] = 0;
 
@@ -276,7 +272,6 @@ static void build_ui(void) {
 
     l_top  = mk_label(scr, 8, 4, 224);
     l_rent = mk_label(scr, 8, 24, 224);
-    l_cat  = mk_label(scr, 8, 216, 224);
 
     lv_obj_t *panel = lv_obj_create(scr);
     lv_obj_set_pos(panel, 6, 150);
