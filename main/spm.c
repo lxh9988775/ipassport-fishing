@@ -306,6 +306,28 @@ static void build_ui(void) {
              (unsigned long)spm_bg_dsc.header.magic, (int)spm_bg_dsc.header.cf,
              spm_bg_dsc.header.w, spm_bg_dsc.header.h, spm_bg_dsc.header.stride,
              spm_cjk_16.line_height, (const void*)spm_cjk_16.get_glyph_dsc);
+
+    /* ===== 临时视觉诊断层（定位黑屏后删）=====
+       红/绿纯色块验证 LVGL 描画通路；ASCII 文字验证默认字体通路。
+       若这些能显示而背景图/猫/中文不显示 → 问题在图片/中文字体渲染。 */
+    {
+        lv_obj_t *d = lv_obj_create(scr);
+        lv_obj_set_size(d, 50, 50); lv_obj_set_pos(d, 2, 2);
+        lv_obj_set_style_pad_all(d, 0, 0);
+        lv_obj_set_style_border_width(d, 0, 0);
+        lv_obj_set_style_bg_color(d, lv_color_hex(0xFF2020), 0);
+        lv_obj_set_style_bg_opa(d, LV_OPA_COVER, 0);
+        d = lv_obj_create(scr);
+        lv_obj_set_size(d, 50, 50); lv_obj_set_pos(d, 188, 2);
+        lv_obj_set_style_pad_all(d, 0, 0);
+        lv_obj_set_style_border_width(d, 0, 0);
+        lv_obj_set_style_bg_color(d, lv_color_hex(0x20FF20), 0);
+        lv_obj_set_style_bg_opa(d, LV_OPA_COVER, 0);
+        lv_obj_t *t = lv_label_create(scr);
+        lv_obj_set_pos(t, 2, 58);
+        lv_obj_set_style_text_color(t, lv_color_hex(0xFFFFFF), 0);
+        lv_label_set_text(t, "ABC 123");
+    }
     need_refresh = true;
 }
 
