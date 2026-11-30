@@ -33,7 +33,6 @@ static const char *TAG = "spm";
 LV_FONT_DECLARE(spm_cjk_16);
 
 #define SCR_W 240
-#define UI_REFRESH_MS 120
 
 enum { SC_DAY=0, SC_HOME, SC_NIGHT, SC_MORNING, SC_ENDING };
 enum { ACT_OK=0, ACT_PREV, ACT_NEXT };
@@ -45,9 +44,7 @@ static spm_state_t st;
 static int screen = SC_DAY;
 static int cursor = 0;
 static spm_result_t last_result;
-static uint32_t last_ui_ms = 0;
 static bool need_refresh = true;
-static uint32_t anim_tick = 0;
 
 /* UI 对象 */
 static lv_obj_t *bg_img, *cat_img;
@@ -244,19 +241,16 @@ static void refresh_ui(void) {
     tmp_toast[0] = 0;
 
     /* 猫睁眼/闭眼切 src；呼吸只改 y。猫走了结局切到空窗（用背景露白，隐藏猫） */
-    const void *want_src;
+    /* 猫图静止：不做呼吸位移、不切眨眼帧。
+       背景全屏图 + 猫透明层已首帧绘制，任何周期性的 set_y / set_src
+       都会触发整区域重绘 + alpha 混合，C3 单核持续发烫。
+       只有"猫走了"结局切到 1x1 空图（余烬线验证路径，不用 HIDDEN）。 */
     bool cat_gone = (screen==SC_ENDING && st.ending==SPM_END_CAT_LEFT);
-    /* 本工程真机上 lv_obj_add/clear_flag(HIDDEN) 后对象不再绘制，禁用 HIDDEN。
-       隐藏一律切 1x1 全透明图（余烬线验证路径）。 */
-    if (cat_gone) want_src = &spm_none_dsc;
-    else if (st.cat_well<=1 || (anim_tick%9)==0) want_src = &spm_cat_blink_dsc;
-    else want_src = &spm_cat_open_dsc;
+    const void *want_src = cat_gone ? &spm_none_dsc : &spm_cat_open_dsc;
     if (want_src != s_cat_src) {
         lv_img_set_src(cat_img, want_src);
         s_cat_src = want_src;
     }
-    int y = 40 + ((anim_tick % 6 < 4) ? 0 : 1);
-    if (y != s_cat_y) { lv_obj_set_y(cat_img, y); s_cat_y = y; }
 }
 
 static void build_ui(void) {
@@ -306,27 +300,6 @@ static void build_ui(void) {
              (unsigned long)spm_cat_open_dsc.data_size,
              spm_cjk_16.line_height, (const void*)spm_cjk_16.get_glyph_dsc);
 
-    /* 字体运行时诊断：直接问 LVGL "第"(U+7B2C) 的字形描述，定性中文不显示的原因。
-       ok=0 或 box=0 说明字形查找/解码失败；正常则说明绘制层或内容问题。 */
-    {
-        lv_font_glyph_dsc_t gd;
-        memset(&gd, 0, sizeof(gd));
-        bool ok = lv_font_get_glyph_dsc(&spm_cjk_16, &gd, 0x7B2C, 0);
-        ESP_LOGI(TAG, "glyph U+7B2C ok=%d adv=%u box=%ux%u",
-                 ok ? 1 : 0, (unsigned)gd.adv_w, (unsigned)gd.box_w,
-                 (unsigned)gd.box_h);
-        /* 对照：自定义字体画 ASCII+中文混合，默认字体画同一串，一眼定性字体通路 */
-        lv_obj_t *t1 = lv_label_create(scr);
-        lv_obj_set_pos(t1, 4, 2);
-        lv_obj_set_style_text_font(t1, &spm_cjk_16, 0);
-        lv_obj_set_style_text_color(t1, lv_color_hex(0xFFFFFF), 0);
-        lv_label_set_text(t1, "FONT 第夜 AB");
-        lv_obj_t *t2 = lv_label_create(scr);
-        lv_obj_set_pos(t2, 4, 26);
-        lv_obj_set_style_text_color(t2, lv_color_hex(0xFFFF00), 0);
-        lv_label_set_text(t2, "DEF 123");
-    }
-
     need_refresh = true;
 }
 
@@ -334,24 +307,23 @@ static void build_ui(void) {
 static void game_task(void *arg) {
     (void)arg;
     for (;;) {
+        /* 事件驱动：阻塞等按键，不在 30ms 空转。
+           背景图 240x320 + 猫 RGB565A8 首帧已绘制，任何无谓的周期扫描
+           都会让 LVGL 反复合成整屏、C3 单核发烫。只有按键/显式刷新才唤醒。 */
         btn_ev_t e;
-        if (xQueueReceive(s_btn_q, &e, 0) == pdTRUE && e.ev == BSP_BTN_CLICK) {
-            int act = (e.btn==BSP_BTN_OK)?ACT_OK:((e.btn==BSP_BTN_UP)?ACT_PREV:ACT_NEXT);
-            handle_act(act);
+        if (xQueueReceive(s_btn_q, &e, pdMS_TO_TICKS(500)) == pdTRUE) {
+            if (e.ev == BSP_BTN_CLICK) {
+                int act = (e.btn==BSP_BTN_OK)?ACT_OK:((e.btn==BSP_BTN_UP)?ACT_PREV:ACT_NEXT);
+                handle_act(act);
+            }
         }
-        anim_tick++;
-        uint32_t now = now_ms();
-        if (need_refresh || now - last_ui_ms >= UI_REFRESH_MS) {
+        if (need_refresh) {
             if (bsp_lvgl_lock(100)) {
-                last_ui_ms = now; need_refresh = false;
+                need_refresh = false;
                 refresh_ui();
                 bsp_lvgl_unlock();
             }
         }
-        /* 心跳：确认任务在跑、刷新没断（每 ~3s 一条，稳住后删） */
-        if ((anim_tick % 100) == 0)
-            ESP_LOGI(TAG, "heartbeat tick=%u screen=%d need=%d", anim_tick, screen, (int)need_refresh);
-        vTaskDelay(pdMS_TO_TICKS(30));
     }
 }
 
