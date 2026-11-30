@@ -312,9 +312,9 @@ static void build_ui(void) {
         lv_font_glyph_dsc_t gd;
         memset(&gd, 0, sizeof(gd));
         bool ok = lv_font_get_glyph_dsc(&spm_cjk_16, &gd, 0x7B2C, 0);
-        ESP_LOGI(TAG, "glyph U+7B2C ok=%d adv=%u box=%ux%u bpp=%u",
+        ESP_LOGI(TAG, "glyph U+7B2C ok=%d adv=%u box=%ux%u",
                  ok ? 1 : 0, (unsigned)gd.adv_w, (unsigned)gd.box_w,
-                 (unsigned)gd.box_h, (unsigned)gd.bpp);
+                 (unsigned)gd.box_h);
         /* 对照：自定义字体画 ASCII+中文混合，默认字体画同一串，一眼定性字体通路 */
         lv_obj_t *t1 = lv_label_create(scr);
         lv_obj_set_pos(t1, 4, 2);
