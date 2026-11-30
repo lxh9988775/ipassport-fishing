@@ -43,7 +43,10 @@ SRC_FILES = [
 EXTRA = "　◁〇▷·—‘’“”…←↑→↓■◆○●、《》【】％～￥"
 
 FONT_SIZE = 16
-BPP = 3
+# bpp=4 生成未压缩字形(bitmap_format=0)，无需 LV_USE_FONT_COMPRESSED 即可解码。
+# 曾用 bpp=3 -> RLE 压缩(bitmap_format=1)，但本工程 sdkconfig 未开压缩字形开关，
+# 结果字形描述查得到、位图解不出，真机中文全空白。魔法线同款 bpp=4，真机验证可显示。
+BPP = 4
 
 
 def find_node():
@@ -114,6 +117,7 @@ def main():
         "--format", "lvgl",
         "--size", str(FONT_SIZE),
         "--bpp", str(BPP),
+        "--no-compress",   # 未压缩字形(bitmap_format=0)，无需 LV_USE_FONT_COMPRESSED
         "--symbols", symbols,
         "--output", OUT_C,
     ]
