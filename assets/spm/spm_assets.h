@@ -5,3 +5,4 @@
 extern const lv_image_dsc_t spm_bg_dsc;
 extern const lv_image_dsc_t spm_cat_open_dsc;
 extern const lv_image_dsc_t spm_cat_blink_dsc;
+extern const lv_image_dsc_t spm_none_dsc;

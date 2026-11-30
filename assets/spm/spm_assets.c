@@ -329,6 +329,7 @@ const lv_image_dsc_t spm_bg_dsc = {
     .header.cf = LV_COLOR_FORMAT_RGB565,
     .header.w = 240, .header.h = 320,
     .header.stride = 480,
+    .data_size = 153600,
     .data = spm_bg_map,
 };
 
@@ -816,6 +817,7 @@ const lv_image_dsc_t spm_cat_open_dsc = {
     .header.cf = LV_COLOR_FORMAT_RGB565A8,
     .header.w = 126, .header.h = 237,
     .header.stride = 252,
+    .data_size = 89586,
     .data = spm_cat_open_map,
 };
 
@@ -1303,6 +1305,17 @@ const lv_image_dsc_t spm_cat_blink_dsc = {
     .header.cf = LV_COLOR_FORMAT_RGB565A8,
     .header.w = 126, .header.h = 237,
     .header.stride = 252,
+    .data_size = 89586,
     .data = spm_cat_blink_map,
+};
+
+static const uint8_t spm_none_map[3] = {0x00, 0x00, 0x00};
+const lv_image_dsc_t spm_none_dsc = {
+    .header.magic = LV_IMAGE_HEADER_MAGIC,
+    .header.cf = LV_COLOR_FORMAT_RGB565A8,
+    .header.w = 1, .header.h = 1,
+    .header.stride = 2,
+    .data_size = 3,
+    .data = spm_none_map,
 };
 

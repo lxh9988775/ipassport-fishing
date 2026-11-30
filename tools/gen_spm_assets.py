@@ -35,12 +35,16 @@ def pack_rgb565(r, g, b):
 
 
 def emit_dsc(f, name, cf, w, h, data_name):
-    stride = w * 2 if cf == "RGB565" else w * 2  # RGB565A8 stride 亦按色彩平面字节
+    stride = w * 2  # RGB565A8 的 stride 按色彩平面字节计算
+    # LVGL v9 图片解码/缓存依赖 data_size；缺字段=0 会导致图片被判无效、整图不绘制。
+    # 余烬线 ember_assets.c 的每个 dsc 都显式写了 .data_size，本线此前漏掉 → 真机只剩默认主题框。
+    data_size = w * h * (3 if cf == "RGB565A8" else 2)
     f.write("const lv_image_dsc_t %s = {\n" % name)
     f.write("    .header.magic = LV_IMAGE_HEADER_MAGIC,\n")
     f.write("    .header.cf = LV_COLOR_FORMAT_%s,\n" % cf)
     f.write("    .header.w = %d, .header.h = %d,\n" % (w, h))
     f.write("    .header.stride = %d,\n" % stride)
+    f.write("    .data_size = %d,\n" % data_size)
     f.write("    .data = %s,\n" % data_name)
     f.write("};\n\n")
 
@@ -90,6 +94,14 @@ def emit_cat(f, src_name, map_name, dsc_name):
     return CAT_W * CAT_H * 3
 
 
+def emit_none(f):
+    """1x1 全透明 RGB565A8 图：猫走结局时切到它，代替 LV_OBJ_FLAG_HIDDEN。
+    本工程真机上 HIDDEN 先隐藏再恢复会导致对象永久不绘制（余烬线踩过），
+    可靠路径是 lv_img_set_src 切 1x1 图。"""
+    f.write("static const uint8_t spm_none_map[3] = {0x00, 0x00, 0x00};\n")
+    emit_dsc(f, "spm_none_dsc", "RGB565A8", 1, 1, "spm_none_map")
+
+
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     total = 0
@@ -99,12 +111,14 @@ def main():
         total += emit_bg(f)
         total += emit_cat(f, "spm_cat_open_small.png", "spm_cat_open_map", "spm_cat_open_dsc")
         total += emit_cat(f, "spm_cat_blink_small.png", "spm_cat_blink_map", "spm_cat_blink_dsc")
+        emit_none(f)
     with open(OUT_H, "w", encoding="utf-8") as f:
         f.write("/* 《十八平米》固件美术资源声明（生成文件） */\n#pragma once\n")
         f.write('#include "lvgl.h"\n\n')
         f.write("extern const lv_image_dsc_t spm_bg_dsc;\n")
         f.write("extern const lv_image_dsc_t spm_cat_open_dsc;\n")
         f.write("extern const lv_image_dsc_t spm_cat_blink_dsc;\n")
+        f.write("extern const lv_image_dsc_t spm_none_dsc;\n")
     print("生成 %s / %s" % (OUT_C, OUT_H))
     print("Flash 图数据约 %.0f KB (bg %.0f + 猫两帧 %.0f)" % (
         total / 1024, W * H * 2 / 1024, total / 1024 - W * H * 2 / 1024))

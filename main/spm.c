@@ -246,13 +246,13 @@ static void refresh_ui(void) {
     /* 猫睁眼/闭眼切 src；呼吸只改 y。猫走了结局切到空窗（用背景露白，隐藏猫） */
     const void *want_src;
     bool cat_gone = (screen==SC_ENDING && st.ending==SPM_END_CAT_LEFT);
-    if (cat_gone) want_src = 0;                       /* NULL -> 不绘制 */
+    /* 本工程真机上 lv_obj_add/clear_flag(HIDDEN) 后对象不再绘制，禁用 HIDDEN。
+       隐藏一律切 1x1 全透明图（余烬线验证路径）。 */
+    if (cat_gone) want_src = &spm_none_dsc;
     else if (st.cat_well<=1 || (anim_tick%9)==0) want_src = &spm_cat_blink_dsc;
     else want_src = &spm_cat_open_dsc;
     if (want_src != s_cat_src) {
-        lv_img_set_src(cat_img, want_src ? want_src : &spm_cat_open_dsc);
-        lv_obj_add_flag(cat_img, LV_OBJ_FLAG_HIDDEN);
-        if (!cat_gone) lv_obj_clear_flag(cat_img, LV_OBJ_FLAG_HIDDEN);
+        lv_img_set_src(cat_img, want_src);
         s_cat_src = want_src;
     }
     int y = 40 + ((anim_tick % 6 < 4) ? 0 : 1);
@@ -300,34 +300,33 @@ static void build_ui(void) {
     ESP_LOGI(TAG, "ui obj scr=%p kids=%d bg=%p cat=%p top=%p panel=%p scene=%p opts=%p hint=%p toast=%p",
              (void*)scr, lv_obj_get_child_cnt(scr), (void*)bg_img, (void*)cat_img,
              (void*)l_top, (void*)panel, (void*)l_scene, (void*)l_opts, (void*)l_hint, (void*)l_toast);
-    ESP_LOGI(TAG, "res bg_head=%02X%02X%02X%02X magic=%08lx cf=%d %dx%d stride=%d font_lh=%d glyphfn=%p",
-             ((const uint8_t*)spm_bg_dsc.data)[0], ((const uint8_t*)spm_bg_dsc.data)[1],
-             ((const uint8_t*)spm_bg_dsc.data)[2], ((const uint8_t*)spm_bg_dsc.data)[3],
-             (unsigned long)spm_bg_dsc.header.magic, (int)spm_bg_dsc.header.cf,
+    ESP_LOGI(TAG, "res bg=%dx%d stride=%d dsz=%lu cf=%d cat_dsz=%lu font_lh=%d glyphfn=%p",
              spm_bg_dsc.header.w, spm_bg_dsc.header.h, spm_bg_dsc.header.stride,
+             (unsigned long)spm_bg_dsc.data_size, (int)spm_bg_dsc.header.cf,
+             (unsigned long)spm_cat_open_dsc.data_size,
              spm_cjk_16.line_height, (const void*)spm_cjk_16.get_glyph_dsc);
 
-    /* ===== 临时视觉诊断层（定位黑屏后删）=====
-       红/绿纯色块验证 LVGL 描画通路；ASCII 文字验证默认字体通路。
-       若这些能显示而背景图/猫/中文不显示 → 问题在图片/中文字体渲染。 */
+    /* 字体运行时诊断：直接问 LVGL "第"(U+7B2C) 的字形描述，定性中文不显示的原因。
+       ok=0 或 box=0 说明字形查找/解码失败；正常则说明绘制层或内容问题。 */
     {
-        lv_obj_t *d = lv_obj_create(scr);
-        lv_obj_set_size(d, 50, 50); lv_obj_set_pos(d, 2, 2);
-        lv_obj_set_style_pad_all(d, 0, 0);
-        lv_obj_set_style_border_width(d, 0, 0);
-        lv_obj_set_style_bg_color(d, lv_color_hex(0xFF2020), 0);
-        lv_obj_set_style_bg_opa(d, LV_OPA_COVER, 0);
-        d = lv_obj_create(scr);
-        lv_obj_set_size(d, 50, 50); lv_obj_set_pos(d, 188, 2);
-        lv_obj_set_style_pad_all(d, 0, 0);
-        lv_obj_set_style_border_width(d, 0, 0);
-        lv_obj_set_style_bg_color(d, lv_color_hex(0x20FF20), 0);
-        lv_obj_set_style_bg_opa(d, LV_OPA_COVER, 0);
-        lv_obj_t *t = lv_label_create(scr);
-        lv_obj_set_pos(t, 2, 58);
-        lv_obj_set_style_text_color(t, lv_color_hex(0xFFFFFF), 0);
-        lv_label_set_text(t, "ABC 123");
+        lv_font_glyph_dsc_t gd;
+        memset(&gd, 0, sizeof(gd));
+        bool ok = lv_font_get_glyph_dsc(&spm_cjk_16, &gd, 0x7B2C, 0);
+        ESP_LOGI(TAG, "glyph U+7B2C ok=%d adv=%u box=%ux%u bpp=%u",
+                 ok ? 1 : 0, (unsigned)gd.adv_w, (unsigned)gd.box_w,
+                 (unsigned)gd.box_h, (unsigned)gd.bpp);
+        /* 对照：自定义字体画 ASCII+中文混合，默认字体画同一串，一眼定性字体通路 */
+        lv_obj_t *t1 = lv_label_create(scr);
+        lv_obj_set_pos(t1, 4, 2);
+        lv_obj_set_style_text_font(t1, &spm_cjk_16, 0);
+        lv_obj_set_style_text_color(t1, lv_color_hex(0xFFFFFF), 0);
+        lv_label_set_text(t1, "FONT 第夜 AB");
+        lv_obj_t *t2 = lv_label_create(scr);
+        lv_obj_set_pos(t2, 4, 26);
+        lv_obj_set_style_text_color(t2, lv_color_hex(0xFFFF00), 0);
+        lv_label_set_text(t2, "DEF 123");
     }
+
     need_refresh = true;
 }
 
