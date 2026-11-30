@@ -227,6 +227,13 @@ static void build_text(void) {
 
 static void refresh_ui(void) {
     build_text();
+    {   /* 首帧诊断：确认 build_text 真的产出内容 */
+        static bool s_logged = false;
+        if (!s_logged) {
+            ESP_LOGI(TAG, "first frame: top='%s' scene='%s' opts='%s'", tmp_top, tmp_scene, tmp_opts);
+            s_logged = true;
+        }
+    }
     set_text_if(l_top,  last_top,  tmp_top);
     set_text_if(l_rent, last_rent, tmp_rent);
     set_text_if(l_scene,last_scene,tmp_scene);
@@ -303,9 +310,15 @@ static void game_task(void *arg) {
         anim_tick++;
         uint32_t now = now_ms();
         if (need_refresh || now - last_ui_ms >= UI_REFRESH_MS) {
-            last_ui_ms = now; need_refresh = false;
-            if (bsp_lvgl_lock(100)) { refresh_ui(); bsp_lvgl_unlock(); }
+            if (bsp_lvgl_lock(100)) {
+                last_ui_ms = now; need_refresh = false;
+                refresh_ui();
+                bsp_lvgl_unlock();
+            }
         }
+        /* 心跳：确认任务在跑、刷新没断（每 ~3s 一条，稳住后删） */
+        if ((anim_tick % 100) == 0)
+            ESP_LOGI(TAG, "heartbeat tick=%u screen=%d need=%d", anim_tick, screen, (int)need_refresh);
         vTaskDelay(pdMS_TO_TICKS(30));
     }
 }
@@ -322,7 +335,13 @@ void spm_app_start(void) {
     memset(&st, 0, sizeof(st));
     spm_init(&st, 0x5A11); /* 固定种子，开机首夜事件可复现 */
     spm_draw_events(&st);
-    if (bsp_lvgl_lock(1000)) { build_ui(); bsp_lvgl_unlock(); }
+    if (bsp_lvgl_lock(1000)) {
+        build_ui();
+        refresh_ui();   /* 首帧必须同锁内刷出，不能只靠 task 调度 */
+        bsp_lvgl_unlock();
+    } else {
+        ESP_LOGE(TAG, "LVGL lock timeout at boot");
+    }
     bsp_button_init(spm_on_key, NULL);
     xTaskCreate(game_task, "spm", 8192, NULL, 5, NULL);
     ESP_LOGI(TAG, "《十八平米》已启动 night=%u money=%d", st.night, st.money);
