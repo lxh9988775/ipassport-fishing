@@ -423,6 +423,11 @@ static void update(float dt) {
             } else e->fire = 3;
         }
     }
+    /* 飞出屏幕底部的敌机回收：试玩版用 filter(e.y < H+20)，C 版必须补，
+       否则僵尸敌机占满 MAX_ENEMY，新敌机再也生成不出来、波次卡死。 */
+    for (int i = nenemy - 1; i >= 0; i--) {
+        if (enemies[i].y > SCR_H + 20) enemies[i] = enemies[--nenemy];
+    }
     for (int i = 0; i < nebul; i++) { ebul[i].x += ebul[i].vx * dt; ebul[i].y += ebul[i].vy * dt; }
     for (int i = nebul - 1; i >= 0; i--) {
         if (ebul[i].y > SCR_H + 10 || ebul[i].x < -10 || ebul[i].x > SCR_W + 10) ebul[i] = ebul[--nebul];
