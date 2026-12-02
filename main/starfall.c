@@ -672,10 +672,10 @@ void starfall_start(void) {
     /* DMA 传输完成同步：注册 panel io 回调，单缓冲逐段等待。 */
     s_xfer_done = xSemaphoreCreateBinary();
     if (!s_xfer_done) { ESP_LOGE(TAG, "xfer semaphore 分配失败"); return; }
-    esp_lcd_panel_io_event_callbacks_t cbs = {
+    esp_lcd_panel_io_callbacks_t cbs = {
         .on_color_trans_done = on_xfer_done,
     };
-    esp_err_t e = esp_lcd_panel_io_add_events(bsp_display_io(), &cbs, NULL);
+    esp_err_t e = esp_lcd_panel_io_register_event_callbacks(bsp_display_io(), &cbs, NULL);
     if (e != ESP_OK) { ESP_LOGE(TAG, "注册传输回调失败: %s", esp_err_to_name(e)); return; }
 
     /* 帧缓冲：内部 RAM DMA 可用。150KB，不用 LVGL 后内存充足。 */
