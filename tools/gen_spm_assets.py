@@ -27,7 +27,9 @@ OUT_H = os.path.join(OUT_DIR, "spm_assets.h")
 
 W, H = 240, 320
 # 猫裁切后的显示尺寸（保持原比例 138:260 ≈ 0.531）
-CAT_W, CAT_H = 126, 237
+# 猫缩小到门口场景尺寸：演示版里猫是房间中的小猫，不是占满上半屏的大头。
+# 缩小还能减少 RGB565A8 透明层的像素数，降低 C3 的 alpha 混合开销。
+CAT_W, CAT_H = 76, 143
 
 
 def pack_rgb565(r, g, b):
