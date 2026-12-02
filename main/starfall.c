@@ -16,9 +16,11 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_log.h"
+#include "esp_attr.h"
 #include "esp_timer.h"
 #include "esp_heap_caps.h"
 #include "esp_lcd_panel_ops.h"
+#include "esp_lcd_panel_io.h"
 #include "nvs_flash.h"
 #include "nvs.h"
 #include "bsp_display.h"
@@ -49,6 +51,18 @@ static uint16_t CY, MG, GD, GR, WH, DIM;
 /* ---------- framebuffer（80 行分段窗口）---------- */
 static uint16_t *fb;             /* 240*80*2 = 37.5KB，DMA 内部 RAM */
 static int fb_y0 = 0;            /* 当前窗口对应的屏幕起始行 */
+
+/* DMA 传输同步：单缓冲必须等上一次 SPI DMA 读完 fb，才能渲染下一段。
+ * 否则异步 DMA 还在读旧 fb，新的 render() 已覆盖 → 段间串位(画面重复/雪花)。
+ * 用传输完成回调 + 二值信号量精确等待，不增加内存。 */
+static SemaphoreHandle_t s_xfer_done;
+static bool IRAM_ATTR on_xfer_done(esp_lcd_panel_io_handle_t io,
+                                   esp_lcd_panel_io_event_data_t *edata, void *ctx) {
+    (void)io; (void)edata; (void)ctx;
+    BaseType_t yield = pdFALSE;
+    if (s_xfer_done) xSemaphoreGiveFromISR(s_xfer_done, &yield);
+    return (yield == pdTRUE);
+}
 
 static inline void px(int x, int y, uint16_t c) {
     y -= fb_y0;
@@ -632,13 +646,17 @@ static void starfall_task(void *arg) {
         last = now;
         if (dt > 0.1f) dt = 0.1f;
         update(dt);
-        /* 分段渲染：每段重画可见部分（px/fill_rect 自动按 fb_y0 裁剪），再刷该段 */
+        /* 分段渲染：每段重画可见部分（px/fill_rect 自动按 fb_y0 裁剪），再刷该段。
+         * 关键：draw_bitmap 是异步 DMA，必须等回调确认 SPI 已读完 fb，才能渲染下一段，
+         * 否则新 render() 覆盖 fb 造成段间串位（真机表现为画面上下重复/雪花）。 */
         esp_lcd_panel_handle_t panel = bsp_display_panel();
         for (int y0 = 0; y0 < SCR_H; y0 += WIN_H) {
             int rows = (y0 + WIN_H <= SCR_H) ? WIN_H : (SCR_H - y0);
             fb_y0 = y0;
             render();
             esp_lcd_panel_draw_bitmap(panel, 0, y0, SCR_W, y0 + rows, fb);
+            /* 等本次 DMA 传输完成，确保 fb 被 SPI 读完后才进入下一段 render() */
+            if (s_xfer_done) xSemaphoreTake(s_xfer_done, pdMS_TO_TICKS(50));
         }
         vTaskDelay(pdMS_TO_TICKS(33)); /* ~30fps */
     }
@@ -651,6 +669,15 @@ void starfall_start(void) {
     GR = C565(57, 255, 136);
     WH = C565(234, 246, 255);
     DIM = C565(7, 11, 26);
+    /* DMA 传输完成同步：注册 panel io 回调，单缓冲逐段等待。 */
+    s_xfer_done = xSemaphoreCreateBinary();
+    if (!s_xfer_done) { ESP_LOGE(TAG, "xfer semaphore 分配失败"); return; }
+    esp_lcd_panel_io_event_callbacks_t cbs = {
+        .on_color_trans_done = on_xfer_done,
+    };
+    esp_err_t e = esp_lcd_panel_io_add_events(bsp_display_io(), &cbs, NULL);
+    if (e != ESP_OK) { ESP_LOGE(TAG, "注册传输回调失败: %s", esp_err_to_name(e)); return; }
+
     /* 帧缓冲：内部 RAM DMA 可用。150KB，不用 LVGL 后内存充足。 */
     fb = (uint16_t *)heap_caps_malloc(SCR_W * WIN_H * 2, MALLOC_CAP_DMA | MALLOC_CAP_8BIT);
     if (!fb) { ESP_LOGE(TAG, "framebuffer(80行) 分配失败"); return; }
