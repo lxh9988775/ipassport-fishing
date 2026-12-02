@@ -42,10 +42,10 @@ for i, e in enumerate(exp):
     ck(pat in h, "L%02d matches playable (%s)" % (i+1, pat))
 
 # 三档难度
-d_re = re.compile(r'\{"(CRUISE|STORM|ABYSS)",\s*([\d.]+)f,\s*([\d.]+)f,\s*([\d.]+)f,\s*([\d.]+)f,\s*(\d+)\}')
+d_re = re.compile(r'\{"(巡航|风暴|绝境)",\s*([\d.]+)f,\s*([\d.]+)f,\s*([\d.]+)f,\s*([\d.]+)f,\s*(\d+)\}')
 df = d_re.findall(c)
-edf = [('CRUISE','1.25','0.78','0.72','0.8','4'),('STORM','1.00','1.00','1.00','1.0','3'),
-       ('ABYSS','0.85','1.28','1.45','1.5','2')]
+edf = [('巡航','1.25','0.78','0.72','0.8','4'),('风暴','1.00','1.00','1.00','1.0','3'),
+       ('绝境','0.85','1.28','1.45','1.5','2')]
 ck(len(df) == 3, "three difficulties found (%d)" % len(df))
 for i, e in enumerate(edf):
     ck(i < len(df) and df[i] == e, "difficulty %s params" % e[0])
@@ -53,7 +53,7 @@ for i, e in enumerate(edf):
 # 时间机制
 ck('#define PULSE_TIME 2.5f' in c, "pulse costs 2.5s")
 ck('if (PULSE_TIME > G.time' in c, "pulse blocked when time < 2.5s")
-ck('G.time -= dt' in c and 'TIME OUT' in c, "countdown + timeout fail")
+ck('G.time -= dt' in c and '时间耗尽' in c, "countdown + timeout fail")
 ck('G.time * 15.0f' in c, "leftover time scored 15/s")
 
 # 成长/解锁
@@ -68,8 +68,11 @@ ck('if (mv < 150) return 0' in c and 'if (mv < 447) return 1' in c, "up/down key
 ck('just && k == 2) do_pulse()' in c, "OK pulse")
 ck('fire();' in c and 'G.fireCD' in c, "auto fire")
 
-# 中文字库未引入
-ck('gen_font' not in c and 'lv_' not in c, "no LVGL / Chinese font dependency")
+# 中文字库：点阵头已引入；ASCII 字体仍在；不依赖 LVGL
+ck('#include "starfall_cjk.h"' in c and 'CJK_GLYPHS' in c, "12x12 CJK font linked")
+ck('const char *gn = L->goal == GOAL_CORE ? "星核"' in c, "HUD labels in Chinese")
+ck('text_center("星陨", 30, CY, 3)' in c, "title in Chinese")
+ck('gen_font' not in c and 'lv_' not in c, "no LVGL dependency")
 
 if fails:
     print("FAILED %d gates:" % len(fails))

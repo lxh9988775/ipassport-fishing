@@ -29,6 +29,7 @@
 #include "bsp_button.h"
 #include "bsp_pins.h"
 #include "starfall.h"
+#include "starfall_cjk.h"   /* 自动生成：tools/gen_starfall_font.py，12x12 中文点阵 */
 
 static const char *TAG = "starfall";
 
@@ -132,14 +133,51 @@ static int glyph(char ch, int x, int y, uint16_t c, int scale) {
             if (g[col] & (1 << bit)) fill_rect(x + col * scale, y + bit * scale, scale, scale, c);
     return 6 * scale;
 }
+/* 12x12 中文点阵：codepoint 查表，缺字画方框（不静默） */
+static int cjk_glyph(uint16_t cp, int x, int y, uint16_t c, int scale) {
+    for (int i = 0; i < CJK_N; i++) {
+        if (CJK_GLYPHS[i].cp == cp) {
+            const uint8_t *rows = CJK_GLYPHS[i].rows;
+            for (int r = 0; r < 12; r++) {
+                uint8_t hi = rows[r * 2], lo = rows[r * 2 + 1];
+                for (int col = 0; col < 8; col++)
+                    if (hi & (1 << (7 - col))) fill_rect(x + col * scale, y + r * scale, scale, scale, c);
+                for (int col = 0; col < 4; col++)
+                    if (lo & (1 << (7 - col))) fill_rect(x + (8 + col) * scale, y + r * scale, scale, scale, c);
+            }
+            return 13 * scale;
+        }
+    }
+    fill_rect(x, y, 12 * scale, 12 * scale, c);   /* 缺字实心块，一眼可见 */
+    return 13 * scale;
+}
+/* UTF-8 解码一个字符；返回字节数，cp 输出 codepoint */
+static int u8_next(const char *p, uint16_t *cp) {
+    unsigned char b = (unsigned char)p[0];
+    if (b < 0x80) { *cp = b; return 1; }
+    if ((b & 0xE0) == 0xC0) { *cp = ((uint16_t)(b & 0x1F) << 6) | ((unsigned char)p[1] & 0x3F); return 2; }
+    if ((b & 0xF0) == 0xE0) { *cp = ((uint16_t)(b & 0x0F) << 12) | ((uint16_t)((unsigned char)p[1] & 0x3F) << 6) | ((unsigned char)p[2] & 0x3F); return 3; }
+    *cp = b; return 1;
+}
 static void text(const char *s, int x, int y, uint16_t c, int scale) {
     int cx = x;
-    for (const char *p = s; *p; p++) {
-        if (*p == '\n') { cx = x; y += 8 * scale; continue; }
-        cx += glyph(*p, cx, y, c, scale);
+    for (const char *p = s; *p; ) {
+        if (*p == '\n') { cx = x; y += 12 * scale; p++; continue; }
+        uint16_t cp; int n = u8_next(p, &cp);
+        if (cp < 128) cx += glyph((char)cp, cx, y, c, scale);
+        else cx += cjk_glyph(cp, cx, y, c, scale);
+        p += n;
     }
 }
-static int text_w(const char *s, int scale) { return (int)strlen(s) * 6 * scale - scale; }
+static int text_w(const char *s, int scale) {
+    int w = 0;
+    for (const char *p = s; *p; ) {
+        uint16_t cp; int n = u8_next(p, &cp);
+        w += (cp < 128) ? 6 * scale : 13 * scale;
+        p += n;
+    }
+    return w ? w - scale : 0;
+}
 static void text_center(const char *s, int y, uint16_t c, int scale) {
     text(s, (SCR_W - text_w(s, scale)) / 2, y, c, scale);
 }
@@ -170,22 +208,22 @@ typedef struct {
     const char *code; const char *name;
 } LevelCfg;
 static const LevelCfg LV[5] = {
-    {GOAL_CORE,    8, 60, 1.25f, 80, 20,  0,  0, "L01", "DEBRIS"},
-    {GOAL_ANCHOR,  3, 55, 1.15f,  0, 42, 24, 34, "L02", "GRAVITY"},
-    {GOAL_KILL,   20, 50, 1.75f, 20, 50, 30,  0, "L03", "WRECK"},
-    {GOAL_CORE,   14, 50, 2.00f, 70, 20, 10,  0, "L04", "METEOR"},
-    {GOAL_BOSS,    1, 75, 0.75f,  0, 70, 30,  0, "L05", "CORE STORM"},
+    {GOAL_CORE,    8, 60, 1.25f, 80, 20,  0,  0, "L01", "碎片带"},
+    {GOAL_ANCHOR,  3, 55, 1.15f,  0, 42, 24, 34, "L02", "引力区"},
+    {GOAL_KILL,   20, 50, 1.75f, 20, 50, 30,  0, "L03", "残骸带"},
+    {GOAL_CORE,   14, 50, 2.00f, 70, 20, 10,  0, "L04", "流星雨"},
+    {GOAL_BOSS,    1, 75, 0.75f,  0, 70, 30,  0, "L05", "核心风暴"},
 };
 typedef struct {
     const char *name; float timeMul, spdMul, fireMul, scoreMul; int hp;
 } DiffCfg;
 static const DiffCfg DF[3] = {
-    {"CRUISE", 1.25f, 0.78f, 0.72f, 0.8f, 4},
-    {"STORM",  1.00f, 1.00f, 1.00f, 1.0f, 3},
-    {"ABYSS",  0.85f, 1.28f, 1.45f, 1.5f, 2},
+    {"巡航", 1.25f, 0.78f, 0.72f, 0.8f, 4},
+    {"风暴",  1.00f, 1.00f, 1.00f, 1.0f, 3},
+    {"绝境",  0.85f, 1.28f, 1.45f, 1.5f, 2},
 };
 typedef enum { UP_FIRE = 0, UP_ENERGY, UP_ARMOR, UP_TIME } UpType;
-static const char *UP_NAME[4] = {"FIRE+18%", "PULSE+25%", "ARMOR+1", "TIME+8S"};
+static const char *UP_NAME[4] = {"火力+18%", "脉冲+25%", "护甲+1", "时间+8秒"};
 
 /* ---------- 实体 ---------- */
 typedef enum { SCR_DIRTEST = 0, SCR_TITLE, SCR_LVLSEL, SCR_PLAY, SCR_UPGRADE, SCR_OVER, SCR_RESULT } Screen;
@@ -366,7 +404,9 @@ static void fire(void) {
     if (G.fireCD > 0) return;
     float sp = 270 * (1 + G.rateBonus);
     if (nbullet < MAX_BULLET)
-        bullets[nbullet++] = (Bullet){G.px + 9, G.py, sp, 0, 1, CY};
+        /* Bullet 只有 5 个字段 {x,y,vx,dmg,c}；此前多写了一个 0，导致 dmg=0、c=1，
+         * 子弹命中敌人减 0 血且几乎全黑 —— 真机"打不死敌人"的根因。 */
+        bullets[nbullet++] = (Bullet){G.px + 9, G.py, sp, 1, CY};
     G.fireCD = 0.19f / (1 + G.rateBonus);
 }
 static void do_pulse(void) {
@@ -391,7 +431,7 @@ static void hit_player(void) {
     if (G.inv > 0) return;
     G.hp--; G.inv = 1.25f; G.shake = 7; G.flash = 0.22f; G.combo = 0;
     burst(G.px, G.py, MG, 18, 90);
-    if (G.hp <= 0) { snprintf(G.fail, sizeof(G.fail), "SHIP LOST"); save_score(); G.screen = SCR_OVER; }
+    if (G.hp <= 0) { snprintf(G.fail, sizeof(G.fail), "飞船损毁"); save_score(); G.screen = SCR_OVER; }
 }
 /* ---------- 输入 ---------- */
 static int cur_key(void) {
@@ -407,6 +447,13 @@ static void dir_lock(void) {
     G_dirlock = 1;
     save_rec();
     G.screen = SCR_TITLE;
+}
+/* 标题页可随时重进方向自检：误锁方向后不必重新烧录 */
+static void reopen_dirtest(void) {
+    G_dirlock = 0;
+    save_rec();
+    G.screen = SCR_DIRTEST;
+    ok_hold_ticks = 0;
 }
 static void poll_input(void) {
     int k = cur_key();
@@ -424,9 +471,12 @@ static void poll_input(void) {
         return;
     }
     if (G.screen == SCR_TITLE) {
-        if (just && k == 0) { G.menuSel--; if (G.menuSel < 0) G.menuSel = 2; }
-        else if (just && k == 1) { G.menuSel++; if (G.menuSel > 2) G.menuSel = 0; }
-        else if (just && k == 2) { G.diff = G.menuSel; G.menuSel = 0; G.screen = SCR_LVLSEL; }
+        if (just && k == 0) { G.menuSel--; if (G.menuSel < 0) G.menuSel = 3; }
+        else if (just && k == 1) { G.menuSel++; if (G.menuSel > 3) G.menuSel = 0; }
+        else if (just && k == 2) {
+            if (G.menuSel == 3) reopen_dirtest();
+            else { G.diff = G.menuSel; G.menuSel = 0; G.screen = SCR_LVLSEL; }
+        }
     } else if (G.screen == SCR_LVLSEL) {
         if (just && k == 0) { G.menuSel--; if (G.menuSel < 0) G.menuSel = G.unlocked - 1; }
         else if (just && k == 1) { G.menuSel++; if (G.menuSel >= G.unlocked) G.menuSel = 0; }
@@ -485,7 +535,7 @@ static void update(float dt) {
     if (G.energy > 100) G.energy = 100;
     if (G.combo > 0) { G.comboT -= dt; if (G.comboT <= 0) G.combo = 0; }
     G.time -= dt;
-    if (G.time <= 0) { G.time = 0; snprintf(G.fail, sizeof(G.fail), "TIME OUT"); save_score(); G.screen = SCR_OVER; return; }
+    if (G.time <= 0) { G.time = 0; snprintf(G.fail, sizeof(G.fail), "时间耗尽"); save_score(); G.screen = SCR_OVER; return; }
 
     fire();
     const LevelCfg *L = &LV[G.level];
@@ -626,25 +676,25 @@ static void draw_hud(void) {
     char b[24];
     text(L->code, 6, 5, L->goal == GOAL_BOSS ? RD : CY, 1);
     text(L->name, 6, 16, WH, 1);
-    text("TIME ", 118, 5, G.time < 10 ? RD : WH, 1);
-    time_s(G.time, b); text(b, 148, 5, G.time < 10 ? RD : GD, 1);
+    text("时间 ", 118, 5, G.time < 10 ? RD : WH, 1);
+    time_s(G.time, b); text(b, 154, 5, G.time < 10 ? RD : GD, 1);
     fill_rect(118, 17, 90, 6, C565(26, 36, 68));
     fill_rect(118, 17, (int)(90 * G.time / G.timeMax), 6, G.time < 10 ? RD : CY);
-    const char *gn = L->goal == GOAL_CORE ? "CORE" : L->goal == GOAL_ANCHOR ? "ANCH" :
-                     L->goal == GOAL_KILL ? "KILL" : "BOSS";
+    const char *gn = L->goal == GOAL_CORE ? "星核" : L->goal == GOAL_ANCHOR ? "锚" :
+                     L->goal == GOAL_KILL ? "击落" : "首领";
     text(gn, 218, 5, GD, 1); itoa_s(G.goal, b); text(b, 254, 5, GD, 1);
     text("/", 268, 5, DIM, 1); itoa_s(L->need, b); text(b, 276, 5, GD, 1);
-    text("SCORE ", 218, 17, WH, 1); itoa_s(G.score, b); text(b, 254, 17, WH, 1);
+    text("分数 ", 218, 17, WH, 1); itoa_s(G.score, b); text(b, 254, 17, WH, 1);
     if (G.combo > 1) {
         text("x", 118, 30, MG, 2); itoa_s(G.combo, b); text(b, 130, 30, MG, 2);
     }
     fill_rect(0, SCR_H - 24, SCR_W, 24, C565(7, 11, 26));
     for (int i = 0; i < G.maxHp; i++) fill_rect(8 + i * 12, SCR_H - 17, 9, 8, i < G.hp ? GR : C565(40, 48, 74));
-    text("PULSE", 72, SCR_H - 17, G.energy >= 100 ? MG : DIM, 1);
+    text("脉冲", 72, SCR_H - 17, G.energy >= 100 ? MG : DIM, 1);
     fill_rect(110, SCR_H - 17, 100, 7, C565(26, 36, 68));
     fill_rect(110, SCR_H - 17, (int)(100 * G.energy / 100), 7, G.energy >= 100 ? MG : CY);
-    text(G.energy >= 100 ? "READY -2.5S" : "CHARGE", 220, SCR_H - 17, G.energy >= 100 ? MG : DIM, 1);
-    text(DF[G.diff].name, 280, SCR_H - 7, DIM, 1);
+    text(G.energy >= 100 ? "就绪 -2.5秒" : "充能中", 220, SCR_H - 17, G.energy >= 100 ? MG : DIM, 1);
+    /* 难度已在标题页选定，底栏留给脉冲状态，不再放难度名（中文12px会出界） */
 }
 static void draw_menu_bg(void) {
     fill_screen(C565(7, 11, 26));
@@ -659,38 +709,40 @@ static void draw_dirtest(void) {
     fill_rect(SCR_W - 24, 6, 18, 18, RD);
     fill_rect(6, SCR_H - 24, 18, 18, GR);
     fill_rect(SCR_W - 24, SCR_H - 24, 18, 18, GD);
-    text_center("ORIENTATION TEST", 30, WH, 2);
-    text_center("TOP", 60, CY, 4);          /* 正立时 TOP 在上且可读 */
-    text_center("BOTTOM", 176, MG, 2);      /* 正立时 BOTTOM 在下 */
+    text_center("方向自检", 30, WH, 2);
+    text_center("上方", 60, CY, 3);          /* 正立时 TOP 在上且可读 */
+    text_center("下方", 176, MG, 2);      /* 正立时 BOTTOM 在下 */
     char b[24];
     snprintf(b, sizeof(b), "DIR %d/3  %s", G_dir, DIRS[G_dir].label);
     text_center(b, 108, GD, 2);
-    text_center("OK=CHANGE DIR", 140, WH, 1);
-    text_center("HOLD OK=LOCK & PLAY", 154, GR, 1);
-    text_center("S=swap MX=mirror-x MY=mirror-y", 206, C565(126,144,184), 1);
+    text_center("短按OK=切换方向", 138, WH, 1);
+    text_center("长按OK=锁定并进入游戏", 158, GR, 1);
+    text_center("看到上方二字正立即为正确方向", 206, C565(126,144,184), 1);
 }
 
 static void draw_title(void) {
     draw_menu_bg();
-    text_center("STARFALL", 34, CY, 3);
-    text_center("LEVEL RUN", 62, MG, 1);
-    text("DIFFICULTY", 48, 96, DIM, 1);
-    for (int d = 0; d < 3; d++) {
-        int x = 40 + d * 84;
+    text_center("星陨", 30, CY, 3);
+    text_center("关卡远征", 70, MG, 1);
+    text("选择", 130, 92, DIM, 1);
+    /* 3 档难度 + 第 4 项「方向设置」：误锁方向可随时重进自检 */
+    for (int d = 0; d < 4; d++) {
+        int x = 6 + d * 79;
         uint16_t c = (d == G.menuSel) ? GD : DIM;
-        fill_rect(x, 110, 78, 20, d == G.menuSel ? C565(40, 34, 10) : C565(14, 22, 48));
-        for (int yy = 110; yy < 130; yy++) { px(x, yy, c); px(x + 77, yy, c); }
-        hline(x, 110, 78, c); hline(x, 129, 78, c);
-        int w = text_w(DF[d].name, 1);
-        text(DF[d].name, x + (78 - w) / 2, 117, c, 1);
+        fill_rect(x, 106, 76, 22, d == G.menuSel ? C565(40, 34, 10) : C565(14, 22, 48));
+        for (int yy = 106; yy < 128; yy++) { px(x, yy, c); px(x + 75, yy, c); }
+        hline(x, 106, 76, c); hline(x, 127, 76, c);
+        const char *lb = (d == 3) ? "方向设置" : DF[d].name;
+        int w = text_w(lb, 1);
+        text(lb, x + (76 - w) / 2, 112, c, 1);
     }
-    text_center("UP/DOWN SELECT   OK NEXT", 152, WH, 1);
-    char b[24]; text("HI ", 108, 180, GD, 1); itoa_s(G.hi, b); text(b, 126, 180, GD, 1);
-    text_center("5 MISSIONS - 3 DIFFICULTIES", 208, C565(126, 144, 184), 1);
+    text_center("上下选择  OK确认", 146, WH, 1);
+    char b[24]; text("最高 ", 90, 180, GD, 1); itoa_s(G.hi, b); text(b, 126, 180, GD, 1);
+    text_center("五关任务  三档难度", 208, C565(126, 144, 184), 1);
 }
 static void draw_lvlsel(void) {
     draw_menu_bg();
-    text_center("SELECT MISSION", 20, CY, 2);
+    text_center("选择关卡", 20, CY, 2);
     for (int i = 0; i < 5; i++) {
         int y = 52 + i * 28;
         int locked = (i + 1) > G.unlocked;
@@ -703,18 +755,18 @@ static void draw_lvlsel(void) {
         text(LV[i].code, 44, y + 5, c, 1);
         text(LV[i].name, 84, y + 5, c, 1);
         char b[32];
-        if (locked) text("LOCKED", 216, y + 5, c, 1);
+        if (locked) text("未解锁", 216, y + 5, c, 1);
         else {
             snprintf(b, sizeof(b), "T%d", LV[i].time);
             text(b, 216, y + 5, c, 1);
         }
     }
-    text_center("UP/DOWN SELECT   OK START", 206, WH, 1);
+    text_center("上下选关卡  OK开始", 206, WH, 1);
 }
 static void draw_upgrade(void) {
     draw_menu_bg();
-    text_center("SECTOR CLEAR", 30, CY, 2);
-    char b[24]; text("SCORE ", 100, 68, WH, 1); itoa_s(G.score, b); text(b, 136, 68, WH, 1);
+    text_center("关卡完成", 30, CY, 2);
+    char b[24]; text("分数 ", 100, 68, WH, 1); itoa_s(G.score, b); text(b, 136, 68, WH, 1);
     int picks[2] = {G.upA, G.upB};
     for (int i = 0; i < 2; i++) {
         int x = 28 + i * 142, y = 96;
@@ -726,27 +778,27 @@ static void draw_upgrade(void) {
         int w = text_w(UP_NAME[picks[i]], 1);
         text(UP_NAME[picks[i]], x + (126 - w) / 2, y + 46, c, 1);
     }
-    text_center("UP/DOWN SELECT   OK CONFIRM", 212, WH, 1);
+    text_center("上下选强化  OK确认", 212, WH, 1);
 }
 static void draw_over(void) {
     draw_menu_bg();
-    text_center("MISSION FAILED", 34, RD, 2);
+    text_center("任务失败", 34, RD, 2);
     text_center(G.fail, 66, MG, 1);
     char b[24];
-    text("SCORE ", 100, 100, WH, 1); itoa_s(G.score, b); text(b, 136, 100, WH, 1);
-    text("KILLS ", 100, 122, WH, 1); itoa_s(G.kills, b); text(b, 136, 122, WH, 1);
-    text("CORES ", 100, 144, WH, 1); itoa_s(G.cores, b); text(b, 136, 144, WH, 1);
-    text("MAX COMBO x", 88, 166, WH, 1); itoa_s(G.maxCombo, b); text(b, 160, 166, WH, 1);
-    text_center("OK RETRY   UP MENU", 208, GD, 1);
+    text("分数 ", 100, 100, WH, 1); itoa_s(G.score, b); text(b, 136, 100, WH, 1);
+    text("击落 ", 100, 122, WH, 1); itoa_s(G.kills, b); text(b, 136, 122, WH, 1);
+    text("星核 ", 100, 144, WH, 1); itoa_s(G.cores, b); text(b, 136, 144, WH, 1);
+    text("最高连击 x", 88, 166, WH, 1); itoa_s(G.maxCombo, b); text(b, 160, 166, WH, 1);
+    text_center("OK重试  上键返回", 208, GD, 1);
 }
 static void draw_result(void) {
     draw_menu_bg();
-    text_center("ALL MISSIONS CLEAR", 28, CY, 2);
+    text_center("全部通关", 28, CY, 2);
     const char *rk = G.rankNum == 0 ? "S" : G.rankNum == 1 ? "A" : G.rankNum == 2 ? "B" : "C";
     text_center(rk, 62, GD, 5);
-    char b[24]; text("SCORE ", 100, 132, WH, 1); itoa_s(G.score, b); text(b, 136, 132, WH, 1);
-    text("HI ", 100, 154, GD, 1); itoa_s(G.hi, b); text(b, 124, 154, GD, 1);
-    text_center("OK MENU", 210, GD, 1);
+    char b[24]; text("分数 ", 100, 132, WH, 1); itoa_s(G.score, b); text(b, 136, 132, WH, 1);
+    text("最高 ", 100, 154, GD, 1); itoa_s(G.hi, b); text(b, 136, 154, GD, 1);
+    text_center("OK返回", 210, GD, 1);
 }
 static void render(void) {
     const LevelCfg *L = (G.level >= 0 && G.level < 5) ? &LV[G.level] : &LV[0];
