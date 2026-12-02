@@ -13,6 +13,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdint.h>
+#include <stdbool.h>
 #include <math.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -37,14 +38,23 @@ static const char *TAG = "starfall";
 #define WIN_H 80
 #define PULSE_TIME 2.5f
 
-/* 方向：等价于 esp_lvgl_port 的 LV_DISPLAY_ROTATION_90。
- * 本机 BSP 竖屏默认 swap_xy=false/mirror_x=false/mirror_y=false，
- * ROTATION_90 分支下发 swap_xy=true, mirror_x=false, mirror_y=true。
- * 只设 swap_xy 会得到对角转置（画面左右镜像、文字 ƎMⅠT），真机已验证。
- * 改方向只需改这三个常量，预览脚本 preview_starfall_v2_firmware.py 同源读取。 */
-#define DIR_SWAP_XY  true
-#define DIR_MIRROR_X false
-#define DIR_MIRROR_Y true
+/* 方向：4 种横屏 MADCTL 组合。真机握持方向以"按键在下沿"为准，
+ * 与社区"上键在右手边"不同，故提供自检页让用户选定。
+ * 索引 0..3 存 NVS "dir"；启动自检页按 OK 循环切换，看到正立即为正确值。
+ * 组 0 = 仅 swap_xy（旧版，真机是镜像/倒置的 bug 版）
+ * 组 1 = swap_xy + mirror_y（ROTATION_90）
+ * 组 2 = swap_xy + mirror_x（ROTATION_270）
+ * 组 3 = swap_xy + mirror_x + mirror_y（180°转置）
+ * 预览脚本 preview_starfall_v2_firmware.py 同源读取当前值。 */
+typedef struct { bool swap_xy, mirror_x, mirror_y; const char *label; } DirCfg;
+static const DirCfg DIRS[4] = {
+    {true,  false, false, "S only"},
+    {true,  false, true,  "S+MY"},
+    {true,  true,  false, "S+MX"},
+    {true,  true,  true,  "S+MX+MY"},
+};
+static int G_dir = 1;       /* 默认 ROTATION_90，自检页可改 */
+static int G_dirlock = 0;   /* 1=用户已在真机锁定方向，开机跳过自检 */
 
 /* ---------- 颜色：C565 已含 ST7789 字节交换 ---------- */
 static inline uint16_t C565(uint8_t r, uint8_t g, uint8_t b) {
@@ -178,7 +188,7 @@ typedef enum { UP_FIRE = 0, UP_ENERGY, UP_ARMOR, UP_TIME } UpType;
 static const char *UP_NAME[4] = {"FIRE+18%", "PULSE+25%", "ARMOR+1", "TIME+8S"};
 
 /* ---------- 实体 ---------- */
-typedef enum { SCR_TITLE = 0, SCR_LVLSEL, SCR_PLAY, SCR_UPGRADE, SCR_OVER, SCR_RESULT } Screen;
+typedef enum { SCR_DIRTEST = 0, SCR_TITLE, SCR_LVLSEL, SCR_PLAY, SCR_UPGRADE, SCR_OVER, SCR_RESULT } Screen;
 typedef struct { float x, y, vx, vy, life, max, s; uint16_t c; } Part;
 typedef struct {
     float x, y, vx, baseY, wob, t, fire;
@@ -228,7 +238,7 @@ static Star stars[NSTAR];
 
 /* ---------- NVS ---------- */
 static void load_rec(void) {
-    nvs_handle_t h; G.hi = 0; G.unlocked = 1;
+    nvs_handle_t h; G.hi = 0; G.unlocked = 1; G_dir = 1;
     if (nvs_open("starfall", NVS_READONLY, &h) == ESP_OK) {
         int32_t v = 0;
         if (nvs_get_i32(h, "hi", &v) == ESP_OK && v > 0) G.hi = (int)v;
@@ -236,6 +246,10 @@ static void load_rec(void) {
         if (nvs_get_i32(h, "unlocked", &v) == ESP_OK && v > 0) G.unlocked = (int)v;
         if (G.unlocked < 1) G.unlocked = 1;
         if (G.unlocked > 5) G.unlocked = 5;
+        v = 1;
+        if (nvs_get_i32(h, "dir", &v) == ESP_OK && v >= 0 && v <= 3) G_dir = (int)v;
+        v = 0;
+        if (nvs_get_i32(h, "dirlock", &v) == ESP_OK && v == 1) G_dirlock = 1;
         nvs_close(h);
     }
 }
@@ -244,9 +258,22 @@ static void save_rec(void) {
     if (nvs_open("starfall", NVS_READWRITE, &h) == ESP_OK) {
         nvs_set_i32(h, "hi", (int32_t)G.hi);
         nvs_set_i32(h, "unlocked", (int32_t)G.unlocked);
+        nvs_set_i32(h, "dir", (int32_t)G_dir);
+        nvs_set_i32(h, "dirlock", (int32_t)G_dirlock);
         nvs_commit(h);
         nvs_close(h);
     }
+}
+
+/* 应用横屏方向（MADCTL）。自检页切换时实时调用。 */
+static void set_dir(int d) {
+    if (d < 0 || d > 3) d = 0;
+    G_dir = d;
+    esp_lcd_panel_handle_t panel = bsp_display_panel();
+    esp_lcd_panel_swap_xy(panel, DIRS[d].swap_xy);
+    esp_lcd_panel_mirror(panel, DIRS[d].mirror_x, DIRS[d].mirror_y);
+    ESP_LOGI(TAG, "orientation dir=%d %s (swap=%d mx=%d my=%d)", d, DIRS[d].label,
+             (int)DIRS[d].swap_xy, (int)DIRS[d].mirror_x, (int)DIRS[d].mirror_y);
 }
 
 static void burst(float x, float y, uint16_t c, int n, float spd) {
@@ -375,9 +402,27 @@ static int cur_key(void) {
     return 2;
 }
 static int prev_key = -1;
+static int ok_hold_ticks = 0;
+static void dir_lock(void) {
+    G_dirlock = 1;
+    save_rec();
+    G.screen = SCR_TITLE;
+}
 static void poll_input(void) {
     int k = cur_key();
     int just = (k != prev_key && k >= 0) ? 1 : 0;
+    /* 方向自检：按住 OK 累加，松开时判长短。短按切换方向，长按(≈1s)锁定。 */
+    if (G.screen == SCR_DIRTEST) {
+        if (k == 2) ok_hold_ticks++;
+        if (just && k == 0) { set_dir((G_dir + 1) % 4); ok_hold_ticks = 0; }
+        if (prev_key == 2 && k != 2) {   /* OK 松开 */
+            if (ok_hold_ticks >= 30) dir_lock();
+            else if (ok_hold_ticks > 0) set_dir((G_dir + 1) % 4);
+            ok_hold_ticks = 0;
+        }
+        prev_key = k;
+        return;
+    }
     if (G.screen == SCR_TITLE) {
         if (just && k == 0) { G.menuSel--; if (G.menuSel < 0) G.menuSel = 2; }
         else if (just && k == 1) { G.menuSel++; if (G.menuSel > 2) G.menuSel = 0; }
@@ -605,6 +650,26 @@ static void draw_menu_bg(void) {
     fill_screen(C565(7, 11, 26));
     for (int i = 0; i < NSTAR; i++) px((int)stars[i].x, (int)stars[i].y, C565(160, 200, 255));
 }
+/* 方向自检页：角标 + 大字，用户按 OK 在 4 种方向间切换，
+ * 看到"TOP"在上、字样正立即为正确方向，停在那个数字上。 */
+static void draw_dirtest(void) {
+    draw_menu_bg();
+    /* 四角标记：左上青、右上红、左下绿、右下黄 —— 便于判断旋转/镜像 */
+    fill_rect(6, 6, 18, 18, CY);
+    fill_rect(SCR_W - 24, 6, 18, 18, RD);
+    fill_rect(6, SCR_H - 24, 18, 18, GR);
+    fill_rect(SCR_W - 24, SCR_H - 24, 18, 18, GD);
+    text_center("ORIENTATION TEST", 30, WH, 2);
+    text_center("TOP", 60, CY, 4);          /* 正立时 TOP 在上且可读 */
+    text_center("BOTTOM", 176, MG, 2);      /* 正立时 BOTTOM 在下 */
+    char b[24];
+    snprintf(b, sizeof(b), "DIR %d/3  %s", G_dir, DIRS[G_dir].label);
+    text_center(b, 108, GD, 2);
+    text_center("OK=CHANGE DIR", 140, WH, 1);
+    text_center("HOLD OK=LOCK & PLAY", 154, GR, 1);
+    text_center("S=swap MX=mirror-x MY=mirror-y", 206, C565(126,144,184), 1);
+}
+
 static void draw_title(void) {
     draw_menu_bg();
     text_center("STARFALL", 34, CY, 3);
@@ -718,7 +783,8 @@ static void render(void) {
         uint16_t fl = C565(255, 46, 136);
         for (int y = 0; y < SCR_H; y += 4) fill_rect(0, y, SCR_W, 1, fl);
     }
-    if (G.screen == SCR_TITLE) draw_title();
+    if (G.screen == SCR_DIRTEST) draw_dirtest();
+    else if (G.screen == SCR_TITLE) draw_title();
     else if (G.screen == SCR_LVLSEL) draw_lvlsel();
     else if (G.screen == SCR_UPGRADE) draw_upgrade();
     else if (G.screen == SCR_OVER) draw_over();
@@ -755,14 +821,9 @@ void starfall_start(void) {
     WH = C565(234, 246, 255); DIM = C565(7, 11, 26);
     VT = C565(176, 107, 255); RD = C565(255, 90, 90);
 
-    /* 横屏：ROTATION_90 = swap_xy + mirror_y，缺 mirror_y 会导致画面左右镜像 */
-    esp_lcd_panel_handle_t panel = bsp_display_panel();
-    esp_err_t se = esp_lcd_panel_swap_xy(panel, DIR_SWAP_XY);
-    if (se != ESP_OK) ESP_LOGE(TAG, "swap_xy failed: %s", esp_err_to_name(se));
-    esp_err_t me = esp_lcd_panel_mirror(panel, DIR_MIRROR_X, DIR_MIRROR_Y);
-    if (me != ESP_OK) ESP_LOGE(TAG, "mirror failed: %s", esp_err_to_name(me));
-    ESP_LOGI(TAG, "orientation: swap_xy=%d mirror_x=%d mirror_y=%d",
-             (int)DIR_SWAP_XY, (int)DIR_MIRROR_X, (int)DIR_MIRROR_Y);
+    /* 先读 NVS（含 dir / dirlock），再按已选方向配 MADCTL */
+    load_rec();
+    set_dir(G_dir);
 
     s_xfer_done = xSemaphoreCreateBinary();
     if (!s_xfer_done) { ESP_LOGE(TAG, "xfer semaphore alloc failed"); return; }
@@ -779,7 +840,9 @@ void starfall_start(void) {
         stars[i].s = (float)rand() / RAND_MAX * 1.8f + 0.4f;
         stars[i].v = (float)rand() / RAND_MAX * 20 + 7;
     }
-    load_rec();
-    G.screen = SCR_TITLE; G.menuSel = 0; G.diff = 1; G.level = 0;
+    G.screen = G_dirlock ? SCR_TITLE : SCR_DIRTEST;
+    G.menuSel = 0; G.diff = 1; G.level = 0;
+    ESP_LOGI(TAG, "start screen=%s dirlock=%d dir=%d",
+             G_dirlock ? "TITLE" : "DIRTEST", G_dirlock, G_dir);
     xTaskCreate(starfall_task, "starfall", 4608, NULL, 5, NULL);
 }

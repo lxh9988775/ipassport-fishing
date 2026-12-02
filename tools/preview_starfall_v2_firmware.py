@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """固件同源坐标预览：按 starfall.c 的 C565 颜色 + 320x240 横屏绘制公式出图。
-方向常量从 starfall.c 读取（DIR_SWAP_XY / DIR_MIRROR_X / DIR_MIRROR_Y），
-与固件同源；rotation_90 正确配置下，源码坐标即用户横持设备看到的画面。
+方向由真机自检页锁定（NVS dir 0..3），固件提供 DIRS[4] 四种 MADCTL 组合；
+本脚本读取 DIRS 表确保与固件同源。源码坐标 = 用户选定正确方向后看到的画面。
 仅用于烧录前对比，标注为"固件源码坐标预览"，不冒充真机截图。"""
 import os, re
 from PIL import Image, ImageDraw, ImageFont
@@ -12,22 +12,16 @@ OUT = os.path.join(ROOT, "build", "star_ui", "固件预览_关卡版.png")
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 W, H = 320, 240
 
-# ---- 与固件同源：读 starfall.c 的方向常量 ----
-def read_dir():
-    src = open(os.path.join(ROOT, "main", "starfall.c"), encoding="utf-8").read()
-    def get(name):
-        m = re.search(r"#define\s+" + name + r"\s+(true|false)", src)
-        if not m:
-            raise RuntimeError("starfall.c 缺方向常量 " + name + "（预览与固件必须同源）")
-        return m.group(1) == "true"
-    return get("DIR_SWAP_XY"), get("DIR_MIRROR_X"), get("DIR_MIRROR_Y")
-
-SWAP_XY, MIRROR_X, MIRROR_Y = read_dir()
-# 正确横屏 = esp_lvgl_port ROTATION_90 = (swap true, mirror_x false, mirror_y true)
-if (SWAP_XY, MIRROR_X, MIRROR_Y) != (True, False, True):
-    raise RuntimeError("方向配置非 ROTATION_90: %s —— 真机会镜像/倒置，先修 starfall.c" %
-                       str((SWAP_XY, MIRROR_X, MIRROR_Y)))
-DIR_TAG = "ROTATION_90: swap_xy=1 mirror_x=0 mirror_y=1"
+# ---- 与固件同源：读 DIRS 表 ----
+SRC = open(os.path.join(ROOT, "main", "starfall.c"), encoding="utf-8").read()
+if "static const DirCfg DIRS[4]" not in SRC or "static void set_dir(int d)" not in SRC:
+    raise RuntimeError("starfall.c 缺 DIRS[4]/set_dir —— 自检页方向机制缺失")
+if "SCR_DIRTEST" not in SRC or 'nvs_get_i32(h, "dirlock"' not in SRC:
+    raise RuntimeError("starfall.c 缺方向自检页/锁定机制")
+DIRS_N = len(re.findall(r"\{true,\s*(?:true|false),\s*(?:true|false),", SRC))
+if DIRS_N != 4:
+    raise RuntimeError("DIRS 表应有 4 种方向，实际 %d" % DIRS_N)
+DIR_TAG = "ORIENTATION: 4 modes, locked on-device (DIR 0..3)"
 
 def c565(r, g, b):
     # 固件 C565 先算自然 RGB565 v，再交换高低字节存进 framebuffer。
@@ -135,8 +129,22 @@ def draw_lvlsel():
     d.text((W//2, 206), "UP/DOWN SELECT   OK START", font=font(11), fill=WH, anchor="mm")
     return im
 
-imgs = [draw_title(), draw_lvlsel(), draw_screen()]
-labels = ["TITLE - difficulty select", "MISSION select", "L01 gameplay HUD"]
+def draw_dirtest():
+    """方向自检页（真机开机第一屏，除非已锁定）。与 C 的 draw_dirtest 同坐标。"""
+    im = Image.new("RGB", (W, H), DIM); d = ImageDraw.Draw(im)
+    for x0, y0, col in ((6, 6, CY), (W-24, 6, RD), (6, H-24, GR), (W-24, H-24, GD)):
+        d.rectangle([x0, y0, x0+17, y0+17], fill=col)
+    d.text((W//2, 30), "ORIENTATION TEST", font=font(20, True), fill=WH, anchor="mm")
+    d.text((W//2, 60), "TOP", font=font(40, True), fill=CY, anchor="mm")
+    d.text((W//2, 108), "DIR 1/3  S+MY", font=font(20, True), fill=GD, anchor="mm")
+    d.text((W//2, 140), "OK=CHANGE DIR", font=font(11), fill=WH, anchor="mm")
+    d.text((W//2, 154), "HOLD OK=LOCK & PLAY", font=font(11), fill=GR, anchor="mm")
+    d.text((W//2, 176), "BOTTOM", font=font(20, True), fill=MG, anchor="mm")
+    d.text((W//2, 206), "S=swap MX=mirror-x MY=mirror-y", font=font(10), fill=FAINT, anchor="mm")
+    return im
+
+imgs = [draw_dirtest(), draw_title(), draw_lvlsel(), draw_screen()]
+labels = ["DIR TEST - first boot (device orientation)", "TITLE - difficulty select", "MISSION select", "L01 gameplay HUD"]
 canvas = Image.new("RGB", (W, H*len(imgs) + 26*len(imgs)), (4, 6, 13))
 d = ImageDraw.Draw(canvas)
 for i, (im, lb) in enumerate(zip(imgs, labels)):

@@ -20,9 +20,12 @@ def ck(cond, msg):
 print("STARFALL firmware gates")
 # 分辨率/横屏/分段/DMA
 ck('#define SCR_W 320' in c and '#define SCR_H 240' in c, "landscape 320x240")
-ck('#define DIR_SWAP_XY  true' in c and '#define DIR_MIRROR_X false' in c
-   and '#define DIR_MIRROR_Y true' in c, "orientation ROTATION_90 (swap_xy + mirror_y)")
-ck('esp_lcd_panel_mirror(panel, DIR_MIRROR_X, DIR_MIRROR_Y)' in c, "mirror applied from constants")
+ck('static const DirCfg DIRS[4]' in c and c.count('true,  false, false') >= 1,
+   "orientation DIRS[4] table present")
+ck('static void set_dir(int d)' in c and 'esp_lcd_panel_mirror(panel, DIRS[d].mirror_x, DIRS[d].mirror_y)' in c,
+   "set_dir applies swap_xy + mirror")
+ck('SCR_DIRTEST' in c and '"dirlock"' in c and 'dir_lock()' in c,
+   "on-device orientation self-test + lock")
 ck('#define WIN_H 80' in c and 'SCR_W * WIN_H * 2' in c, "segmented fb 320*80*2")
 ck('on_color_trans_done' in c and 'xSemaphoreTake(s_xfer_done' in c, "DMA sync kept")
 
