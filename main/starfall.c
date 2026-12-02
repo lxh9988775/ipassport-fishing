@@ -30,6 +30,9 @@ static const char *TAG = "starfall";
 
 #define SCR_W 240
 #define SCR_H 320
+/* 分段渲染窗口：C3 普通 RAM 仅约169KB，整屏 150KB 连续 DMA 块分配失败。
+ * 改为 80 行窗口(37.5KB)，逐段渲染+刷屏，上层逻辑完全不变。 */
+#define WIN_H 80
 
 /* ---------- 颜色：直接产出屏幕序(uint16 写成 SPI 大端) ----------
  * 自然 RGB565 = (r>>3)<<11 | (g>>2)<<5 | (b>>3)
@@ -43,25 +46,30 @@ static inline uint16_t C565(uint8_t r, uint8_t g, uint8_t b) {
 /* 霓虹配色（对应试玩的 CY/MG/GD/GR/WH）*/
 static uint16_t CY, MG, GD, GR, WH, DIM;
 
-/* ---------- framebuffer ---------- */
-static uint16_t *fb;             /* 动态分配 SCR_W*SCR_H*2 ≈150KB，内部RAM */
+/* ---------- framebuffer（80 行分段窗口）---------- */
+static uint16_t *fb;             /* 240*80*2 = 37.5KB，DMA 内部 RAM */
+static int fb_y0 = 0;            /* 当前窗口对应的屏幕起始行 */
 
 static inline void px(int x, int y, uint16_t c) {
-    if (x < 0 || x >= SCR_W || y < 0 || y >= SCR_H) return;
+    y -= fb_y0;
+    if (x < 0 || x >= SCR_W || y < 0 || y >= WIN_H) return;
     fb[y * SCR_W + x] = c;
 }
 static void fill_rect(int x, int y, int w, int h, uint16_t c) {
+    y -= fb_y0;
     if (x < 0) { w += x; x = 0; }
     if (y < 0) { h += y; y = 0; }
     if (x + w > SCR_W) w = SCR_W - x;
-    if (y + h > SCR_H) h = SCR_H - y;
+    if (y + h > WIN_H) h = WIN_H - y;
+    if (w <= 0 || h <= 0) return;
     for (int j = 0; j < h; j++) {
         uint16_t *row = fb + (y + j) * SCR_W + x;
         for (int i = 0; i < w; i++) row[i] = c;
     }
 }
+/* 填满当前窗口（渲染每段前调用）*/
 static void fill_screen(uint16_t c) {
-    for (int i = 0; i < SCR_W * SCR_H; i++) fb[i] = c;
+    for (int i = 0; i < SCR_W * WIN_H; i++) fb[i] = c;
 }
 
 /* ---------- 5x7 点阵字库（英文/数字/符号），不依赖中文字体 ---------- */
@@ -624,12 +632,13 @@ static void starfall_task(void *arg) {
         last = now;
         if (dt > 0.1f) dt = 0.1f;
         update(dt);
-        render();
-        /* SPI 单次最大 80 行（bsp_display.c max_transfer_sz），分块刷屏 */
+        /* 分段渲染：每段重画可见部分（px/fill_rect 自动按 fb_y0 裁剪），再刷该段 */
         esp_lcd_panel_handle_t panel = bsp_display_panel();
-        for (int y = 0; y < SCR_H; y += 80) {
-            int rows = (y + 80 <= SCR_H) ? 80 : (SCR_H - y);
-            esp_lcd_panel_draw_bitmap(panel, 0, y, SCR_W, y + rows, fb + y * SCR_W);
+        for (int y0 = 0; y0 < SCR_H; y0 += WIN_H) {
+            int rows = (y0 + WIN_H <= SCR_H) ? WIN_H : (SCR_H - y0);
+            fb_y0 = y0;
+            render();
+            esp_lcd_panel_draw_bitmap(panel, 0, y0, SCR_W, y0 + rows, fb);
         }
         vTaskDelay(pdMS_TO_TICKS(33)); /* ~30fps */
     }
@@ -643,9 +652,9 @@ void starfall_start(void) {
     WH = C565(234, 246, 255);
     DIM = C565(7, 11, 26);
     /* 帧缓冲：内部 RAM DMA 可用。150KB，不用 LVGL 后内存充足。 */
-    fb = (uint16_t *)heap_caps_malloc(SCR_W * SCR_H * 2, MALLOC_CAP_DMA | MALLOC_CAP_8BIT);
-    if (!fb) { ESP_LOGE(TAG, "framebuffer 分配失败"); return; }
-    memset(fb, 0, SCR_W * SCR_H * 2);
+    fb = (uint16_t *)heap_caps_malloc(SCR_W * WIN_H * 2, MALLOC_CAP_DMA | MALLOC_CAP_8BIT);
+    if (!fb) { ESP_LOGE(TAG, "framebuffer(80行) 分配失败"); return; }
+    memset(fb, 0, SCR_W * WIN_H * 2);
     for (int i = 0; i < NSTAR; i++) {
         stars[i].x = (float)rand() / RAND_MAX * SCR_W;
         stars[i].y = (float)rand() / RAND_MAX * SCR_H;
