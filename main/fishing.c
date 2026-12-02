@@ -233,8 +233,8 @@ static const lv_image_dsc_t *const THUMB_BG_IMG[FISH_SPOT_COUNT] = {
 /* 钓场里真正会画出来的道具：手上的竿 + 挂在钩上的饵。
  * 这两组图一直在 sprites.h 里，但 v2 的界面从来没引用过 —— 换竿换饵只有
  * 菜单文字变、画面一动不动，玩家会以为没生效。 */
-/* 巨物竿图标待美术确认后补 rod_heavy；当前先用 rod_sea 占位，保证 4 支竿都有图、可编译。 */
-static const lv_image_dsc_t *const ROD_IMG[FISH_ROD_COUNT]   = { &rod_hand, &rod_lure, &rod_sea, &rod_sea };
+/* 上机测试：钓场鱼竿固定为小人坐船扬杆贴图，原 ROD_IMG 换竿数组已移除。
+ * 巨物竿图标待美术确认后补 rod_heavy；恢复换竿显示时再补回数组。 */
 static const lv_image_dsc_t *const BAIT_IMG[FISH_BAIT_COUNT] = { &bait_worm, &bait_dough, &bait_spinner };
 
 /* ===================== UI 对象 ===================== */
@@ -1079,7 +1079,6 @@ static void hud_batt_refresh(void) {
 /* 已画到控件上的"业务键"，用来跳过重复写入（-98 是取不到的哨兵值，避免撞上真实键 0/1） */
 static int s_bg_spot    = -98;
 static int s_fish_scene = -98;
-static int s_rod_img    = -98;
 static int s_bait_img   = -98;
 static int s_tackle     = -99;   /* 上一次摆好的浮漂 y */
 
@@ -1251,7 +1250,7 @@ static void refresh_scene(const fishing_status_t *st) {
     /* 换竿 / 换饵要看得见：菜单里选完，钓场上的竿和钩上的饵当场就换。
      * 这两组 sprite 早就编进了固件，但 v2 的界面从没引用过 ——
      * 所以"选完鱼竿/鱼饵画面没变化"不是错觉，是真没画。 */
-    /* 上机测试：竿贴图固定为小人坐船扬杆，不再随选竿切换（原 ROD_IMG 逻辑保留未删） */
+    /* 上机测试：竿贴图固定为小人坐船扬杆，不再随选竿切换（ROD_IMG/s_rod_img 已清理） */
     set_img_by_key(g_bait, &s_bait_img, (int)st->bait, BAIT_IMG[st->bait]);
 
     /* 双行胶囊：钓场 + 标点/主出鱼。两者都走文本缓存，标点没变时零 LVGL 调用。 */
