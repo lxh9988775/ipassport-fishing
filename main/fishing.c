@@ -102,6 +102,14 @@ static void use_cjk12(lv_obj_t *o) {
 #define ROD_W       60
 #define ROD_TIP_DX  (ROD_W - 6)   /* 竿尖 ≈ 旋转包围盒右上角 */
 #define ROD_TIP_DY  6
+/* 上机测试：悬浮鱼竿换成「小人坐船扬杆」贴图，船浮在水面上。
+ * 贴图 76x52（工具 tools/gen_angler_boat.py 烘焙），竿尖在贴图右上 (68,6)。
+ * 放在原 ROD 位置附近，让鱼线起点接到竿尖、浮漂仍在右侧水面。 */
+#define ANGLER_X     30
+#define ANGLER_Y     156      /* 场景内：船底贴水面（全屏 y≈218 - HUD 22 - 船高52 ≈ 144，留一点吃水） */
+#define ANGLER_TIP_DX 68
+#define ANGLER_TIP_DY 6
+
 #define FLOAT_X     150
 #define FLOAT_W     24
 #define FLOAT_Y     146           /* 浮漂顶部贴在水平线上 */
@@ -612,8 +620,9 @@ static void build_ui(void) {
     lv_line_set_points(g_line, g_line_pts, 2);
 
     g_rod = lv_img_create(g_scene);
-    lv_img_set_src(g_rod, ROD_IMG[0]);
-    lv_obj_set_pos(g_rod, ROD_X, ROD_Y);
+    /* 上机测试：悬浮鱼竿 -> 小人坐船扬杆（见 tools/gen_angler_boat.py） */
+    lv_img_set_src(g_rod, &angler_boat);
+    lv_obj_set_pos(g_rod, ANGLER_X, ANGLER_Y);
 
     g_floatbob = lv_img_create(g_scene);
     lv_img_set_src(g_floatbob, &prop_float);
@@ -1082,8 +1091,8 @@ static void place_tackle(int bob_y) {
     s_tackle = bob_y;
     lv_obj_set_pos(g_floatbob, FLOAT_X, bob_y);
     lv_obj_set_pos(g_bait, FLOAT_X + FLOAT_W / 2 - 16, bob_y + BAIT_DY);
-    g_line_pts[0].x = ROD_X + ROD_TIP_DX;      /* 竿尖 */
-    g_line_pts[0].y = ROD_Y + ROD_TIP_DY;
+    g_line_pts[0].x = ANGLER_X + ANGLER_TIP_DX;   /* 小人竿尖（上机测试） */
+    g_line_pts[0].y = ANGLER_Y + ANGLER_TIP_DY;
     g_line_pts[1].x = FLOAT_X + FLOAT_W / 2;   /* 漂顶 */
     g_line_pts[1].y = bob_y;
     lv_line_set_points(g_line, g_line_pts, 2);
@@ -1242,7 +1251,7 @@ static void refresh_scene(const fishing_status_t *st) {
     /* 换竿 / 换饵要看得见：菜单里选完，钓场上的竿和钩上的饵当场就换。
      * 这两组 sprite 早就编进了固件，但 v2 的界面从没引用过 ——
      * 所以"选完鱼竿/鱼饵画面没变化"不是错觉，是真没画。 */
-    set_img_by_key(g_rod,  &s_rod_img,  (int)st->rod,  ROD_IMG[st->rod]);
+    /* 上机测试：竿贴图固定为小人坐船扬杆，不再随选竿切换（原 ROD_IMG 逻辑保留未删） */
     set_img_by_key(g_bait, &s_bait_img, (int)st->bait, BAIT_IMG[st->bait]);
 
     /* 双行胶囊：钓场 + 标点/主出鱼。两者都走文本缓存，标点没变时零 LVGL 调用。 */

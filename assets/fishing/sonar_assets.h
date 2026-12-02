@@ -6,6 +6,7 @@
 extern "C" {
 #endif
 
+extern const lv_image_dsc_t angler_boat;
 extern const lv_image_dsc_t sonar_bg;
 extern const lv_image_dsc_t ctrl_bg;
 extern const lv_image_dsc_t sonar_fish_cruise;
