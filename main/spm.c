@@ -83,7 +83,8 @@ static void set_text_if(lv_obj_t *l, char *last, const char *s) {
 /* 心力 5 格：● 满 / ○ 空；房租进度条：■ 已攒 / · 未攒（只用字库里有的符号） */
 static void energy_bar(char *buf, int v) {
     int i;
-    if (v < 0) v = 0; if (v > 5) v = 5;
+    if (v < 0) { v = 0; }
+    if (v > 5) { v = 5; }
     buf[0] = 0;
     for (i = 0; i < v;  i++) strcat(buf, "\xE2\x97\x8F");   /* ● U+25CF */
     for (i = v; i < 5;  i++) strcat(buf, "\xE2\x97\x8B");   /* ○ U+25CB */
@@ -91,7 +92,8 @@ static void energy_bar(char *buf, int v) {
 static void rent_bar(char *buf, int money) {
     int slots = 10, on = money * slots / 500, i;
     buf[0] = 0;
-    if (on > slots) on = slots; if (on < 0) on = 0;
+    if (on > slots) { on = slots; }
+    if (on < 0) { on = 0; }
     for (i = 0; i < on;    i++) strcat(buf, "\xE2\x96\xA0"); /* ■ U+25A0 */
     for (i = on; i < slots; i++) strcat(buf, "\xC2\xB7");    /* · U+00B7 */
 }
@@ -260,13 +262,15 @@ static void build_text(void) {
         /* 演示版早晨显示最新一期账本 */
         if (st.ledger_n > 0) {
             const spm_ledger_t *rec = &st.ledger[st.ledger_n-1];
-            char b2[BUF];
+            char b2[BUF * 2];
+            b[BUF/2] = 0;  /* 限长，避免拼接溢出 */
             snprintf(b2, sizeof(b2), "%s\n\n第 %u 期账本 · %s\n挣 ¥%d 花 ¥%d 房租 ¥%d",
                      b, rec->period, rec->paid?"交上了":"欠着",
                      rec->earned, rec->spent, rec->rent);
-            snprintf(b, sizeof(b), "%s", b2);
+            snprintf(tmp_opts, BUF, "%.*s", BUF-1, b2);
+        } else {
+            snprintf(tmp_opts, BUF, "%s", b);
         }
-        snprintf(tmp_opts, BUF, "%s", b);
         snprintf(tmp_hint, BUF, "○ 过今天   ▷ 看账本");
 
     } else if (screen == SC_LEDGER) {
@@ -277,13 +281,13 @@ static void build_text(void) {
             int shown=0;
             for (int i=(int)st.ledger_n-1; i>=0 && shown<4; i--, shown++) {
                 const spm_ledger_t *rec=&st.ledger[i];
-                char one[80];
+                char one[128];
                 snprintf(one, sizeof(one), "第 %u 期 · %s  挣¥%d 花¥%d 结余¥%d\n",
                          rec->period, rec->paid?"交上":"欠着", rec->earned, rec->spent, rec->money_after);
                 strncat(b, one, sizeof(b)-strlen(b)-1);
             }
         }
-        char foot[80];
+        char foot[96];
         snprintf(foot, sizeof(foot), "\n交租 ¥500 / 每7夜 · 已交 %u · 欠 %u", st.rent_paid, st.rent_owed);
         strncat(b, foot, sizeof(b)-strlen(b)-1);
         snprintf(tmp_opts, BUF, "%s", b);
