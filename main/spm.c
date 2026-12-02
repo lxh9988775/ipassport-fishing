@@ -211,7 +211,7 @@ static void build_text(void) {
             snprintf(b+strlen(b), sizeof(b)-strlen(b), "%s %s%s\n", mark, labels[i], dim);
         }
         snprintf(tmp_opts, BUF, "%s", b);
-        snprintf(tmp_hint, BUF, "◁ 选  ○ 确认  ▷ 选");
+        snprintf(tmp_hint, BUF, "◁ 选  ○ 确认  ▷ 账本");
 
     } else if (screen == SC_HOME) {
         snprintf(tmp_scene, BUF, "回屋 · 猫在窗边");
