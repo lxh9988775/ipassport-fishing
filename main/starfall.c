@@ -31,11 +31,20 @@
 
 static const char *TAG = "starfall";
 
-/* 横屏逻辑分辨率（物理 240x320，swap_xy 后按 320x240 绘制） */
+/* 横屏逻辑分辨率（物理 240x320，ROTATION_90 后按 320x240 绘制） */
 #define SCR_W 320
 #define SCR_H 240
 #define WIN_H 80
 #define PULSE_TIME 2.5f
+
+/* 方向：等价于 esp_lvgl_port 的 LV_DISPLAY_ROTATION_90。
+ * 本机 BSP 竖屏默认 swap_xy=false/mirror_x=false/mirror_y=false，
+ * ROTATION_90 分支下发 swap_xy=true, mirror_x=false, mirror_y=true。
+ * 只设 swap_xy 会得到对角转置（画面左右镜像、文字 ƎMⅠT），真机已验证。
+ * 改方向只需改这三个常量，预览脚本 preview_starfall_v2_firmware.py 同源读取。 */
+#define DIR_SWAP_XY  true
+#define DIR_MIRROR_X false
+#define DIR_MIRROR_Y true
 
 /* ---------- 颜色：C565 已含 ST7789 字节交换 ---------- */
 static inline uint16_t C565(uint8_t r, uint8_t g, uint8_t b) {
@@ -746,9 +755,14 @@ void starfall_start(void) {
     WH = C565(234, 246, 255); DIM = C565(7, 11, 26);
     VT = C565(176, 107, 255); RD = C565(255, 90, 90);
 
-    /* 横屏：交换 XY，逻辑分辨率 320x240 */
-    esp_err_t se = esp_lcd_panel_swap_xy(bsp_display_panel(), true);
+    /* 横屏：ROTATION_90 = swap_xy + mirror_y，缺 mirror_y 会导致画面左右镜像 */
+    esp_lcd_panel_handle_t panel = bsp_display_panel();
+    esp_err_t se = esp_lcd_panel_swap_xy(panel, DIR_SWAP_XY);
     if (se != ESP_OK) ESP_LOGE(TAG, "swap_xy failed: %s", esp_err_to_name(se));
+    esp_err_t me = esp_lcd_panel_mirror(panel, DIR_MIRROR_X, DIR_MIRROR_Y);
+    if (me != ESP_OK) ESP_LOGE(TAG, "mirror failed: %s", esp_err_to_name(me));
+    ESP_LOGI(TAG, "orientation: swap_xy=%d mirror_x=%d mirror_y=%d",
+             (int)DIR_SWAP_XY, (int)DIR_MIRROR_X, (int)DIR_MIRROR_Y);
 
     s_xfer_done = xSemaphoreCreateBinary();
     if (!s_xfer_done) { ESP_LOGE(TAG, "xfer semaphore alloc failed"); return; }
