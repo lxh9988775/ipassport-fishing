@@ -1851,6 +1851,7 @@ static const char *period_short(unsigned mask) {
 }
 
 static void refresh_spot_pick(void) {
+    char buf[64];
     static const char *const HOOKS[FISH_SPOT_COUNT] = {
         "晨晴 · 白条成群", "昏雨 · 鳜鱼藏石缝", "夜晴 · 金枪旗鱼",
         "黄昏 · 鲈鱼洄游", "夜晴 · 灯光诱鱼",
@@ -1870,7 +1871,6 @@ static void refresh_spot_pick(void) {
     }
     static int drawn_sel = -1;
     static int drawn_lock_mask = -1;   /* 解锁状态影子：只在变化时动文字颜色，避免每帧 invalidate */
-    char buf[64];
     int lock_mask = 0;
     for (int i = 0; i < FISH_SPOT_COUNT; ++i) {
         const bool unlocked = fishing_spot_unlocked((spot_t)i);
