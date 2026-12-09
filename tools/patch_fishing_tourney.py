@@ -46,12 +46,6 @@ typedef struct {
 } tourney_t;
 static tourney_t s_tn = { false, 0, 0, 0, 0, 0 };
 #define TOURNEY_DURATION_MS 180000   /* 3 分钟（待用户最终拍板，改这里即可） */
-#define TN_RANK_COUNT 4
-static const char *const TN_RANKS[TN_RANK_COUNT] = { "见习钓手", "正式钓手", "资深钓手", "钓鱼大师" };
-static int s_tn_rank = 0;            /* 当前段位索引，NVS 持久化 */
-static int s_tn_best = 0;            /* 赛事最高分，NVS 持久化 */
-#define NVS_KEY_TN_RANK "tn_rank"
-#define NVS_KEY_TN_BEST "tn_best"
 
 /* 上鱼结算 */
 static lv_obj_t *g_result      = NULL;''')
@@ -74,7 +68,15 @@ static lv_obj_t *g_award_stats = NULL;
 # ---------- 2) NVS：段位/最高分读写 ----------
 add("2 NVS赛事读写",
 '''/* 声音开关的读写。''',
-'''/* 赛事段位/最高分的读写。独立 key，刻意和游戏进度 blob 分开：
+'''/* 赛事段位/最高分符号。必须在 nvs_load_tourney() 之前定义（C 先定义后使用）。 */
+#define TN_RANK_COUNT 4
+static const char *const TN_RANKS[TN_RANK_COUNT] = { "见习钓手", "正式钓手", "资深钓手", "钓鱼大师" };
+static int s_tn_rank = 0;            /* 当前段位索引，NVS 持久化 */
+static int s_tn_best = 0;            /* 赛事最高分，NVS 持久化 */
+#define NVS_KEY_TN_RANK "tn_rank"
+#define NVS_KEY_TN_BEST "tn_best"
+
+/* 赛事段位/最高分的读写。独立 key，刻意和游戏进度 blob 分开：
  * 加赛事不用动 fishing_save_serialize 的结构，老存档照旧能读。 */
 static void nvs_load_tourney(void) {
     nvs_handle_t h;
