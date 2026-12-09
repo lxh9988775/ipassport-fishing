@@ -336,6 +336,10 @@ typedef struct {
 } tourney_t;
 static tourney_t s_tn = { false, 0, 0, 0, 0, 0 };
 #define TOURNEY_DURATION_MS 180000   /* 3 分钟（待用户最终拍板，改这里即可） */
+/* === TOURNEY_FEEDBACK_PATCH v1 === 赛事准备页标志：
+ * true = 玩家在菜单选了「赛事」但还没按 OK 开钓，此时显示准备页。
+ * 单独放，不改 tourney_t 结构（避免动 NVS/存档相关的初始化）。 */
+static bool s_tn_starting = false;
 
 /* 上鱼结算 */
 static lv_obj_t *g_result      = NULL;
@@ -351,6 +355,9 @@ static lv_obj_t *g_award_rank  = NULL;
 static lv_obj_t *g_award_sub   = NULL;
 static lv_obj_t *g_award_pts   = NULL;
 static lv_obj_t *g_award_stats = NULL;
+
+/* 赛事准备页（进入赛事先弹，按 OK 才开钓） */
+static lv_obj_t *g_tn_start = NULL;
 
 /* 菜单：5 项玩法设置 + 1 项声音开关（声音只有开/关两态，单击直接切，不进编辑态） */
 static lv_obj_t *g_menu        = NULL;
@@ -842,6 +849,42 @@ static void build_ui(void) {
     g_award_stats = make_label(g_award, "鱼种 0 · 用时 0:00 · 评级 A", 34, 232, lv_color_make(147, 167, 189));
     use_cjk12(g_award_stats);
 
+    /* ---------- 赛事准备页：进赛事先弹，明确提示"比赛开始" ----------
+     * 深蓝底金字，与证书页同风格；奖杯复用 award_trophy 同一张贴图（1:1）。
+     * 面板起点 (0,HUD_H=22)，pad_all=0，子元素坐标即面板内坐标。 */
+    g_tn_start = lv_obj_create(scr);
+    lv_obj_set_size(g_tn_start, SCR_W, SCR_H - HUD_H - 24);
+    lv_obj_set_pos(g_tn_start, 0, HUD_H);
+    lv_obj_set_style_bg_color(g_tn_start, lv_color_make(8, 24, 48), 0);
+    lv_obj_set_style_bg_opa(g_tn_start, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(g_tn_start, 0, 0);
+    lv_obj_set_style_pad_all(g_tn_start, 0, 0);
+    lv_obj_clear_flag(g_tn_start, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(g_tn_start, LV_OBJ_FLAG_HIDDEN);
+    make_box(g_tn_start, 12, 10, 216, 2, lv_color_make(238, 190, 96));
+    make_box(g_tn_start, 12, 262, 216, 2, lv_color_make(238, 190, 96));
+    make_box(g_tn_start, 12, 10, 2, 254, lv_color_make(238, 190, 96));
+    make_box(g_tn_start, 226, 10, 2, 254, lv_color_make(238, 190, 96));
+    {
+        lv_obj_t *t = make_label(g_tn_start, "赛事开始", 56, 26, lv_color_make(255, 224, 140));
+        use_cjk(t);
+    }
+    make_box(g_tn_start, 30, 52, 180, 1, lv_color_make(238, 190, 96));
+    {
+        /* 奖杯：屏幕中心(120,104) → 面板内 (98, 60)，44x48 */
+        lv_obj_t *cup = lv_img_create(g_tn_start);
+        lv_img_set_src(cup, &award_trophy);
+        lv_obj_set_pos(cup, 98, 60);
+    }
+    {
+        lv_obj_t *t = make_label(g_tn_start, "限时 3 分钟", 62, 126, lv_color_make(108, 190, 174));
+        use_cjk(t);
+    }
+    {
+        lv_obj_t *t = make_label(g_tn_start, "按得分晋级", 66, 156, lv_color_make(232, 240, 248));
+        use_cjk(t);
+    }
+
     /* ---------- 菜单：概念图 screen_menu_after() 五条规范复刻 ----------
      * ①深色硬边底 ②6 行 bevel 卡片（上/左亮、下/右暗）③选中态=整行浅底
      * +左侧 3px 红竖条 ④标题/副标题 ⑤每行右侧灰色说明（真实游戏状态）。
@@ -1115,6 +1158,7 @@ static void show_only(int which) {
     lv_obj_add_flag(g_sub_pick,  LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(g_cdx_list,  LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(g_award,     LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(g_tn_start,  LV_OBJ_FLAG_HIDDEN);
     if (which == 0) lv_obj_clear_flag(g_scene,     LV_OBJ_FLAG_HIDDEN);
     if (which == 1) lv_obj_clear_flag(g_reel,      LV_OBJ_FLAG_HIDDEN);
     if (which == 2) lv_obj_clear_flag(g_result,    LV_OBJ_FLAG_HIDDEN);
@@ -1124,6 +1168,7 @@ static void show_only(int which) {
     if (which == 6) lv_obj_clear_flag(g_sub_pick,  LV_OBJ_FLAG_HIDDEN);
     if (which == 7) lv_obj_clear_flag(g_cdx_list,  LV_OBJ_FLAG_HIDDEN);
     if (which == 8) lv_obj_clear_flag(g_award,      LV_OBJ_FLAG_HIDDEN);
+    if (which == 9) lv_obj_clear_flag(g_tn_start,   LV_OBJ_FLAG_HIDDEN);
 
     const char *hint = NULL;
     switch (which) {
@@ -1133,6 +1178,7 @@ static void show_only(int which) {
         case 6: hint = "左右选标点 · OK下竿"; break;
         case 7: hint = "上下翻·OK详情·长按返回"; break;
         case 8: hint = "OK 继续 · 长按返回"; break;
+        case 9: hint = "OK 开钓 · 长按返回菜单"; break;
         default: break;   /* 场景/结算/菜单的提示随状态或选中项变化，仍留在各自 refresh（已带缓存） */
     }
     if (hint) set_text_cached(g_lbl_hint, hint);
@@ -1939,6 +1985,10 @@ static void refresh_ui(void) {
     fishing_status_t st;
     fishing_get_status(&st);
     hud_batt_refresh();                    /* 顶栏电量：所有页面都刷新 */
+    if (s_tn_starting) {                   /* 赛事准备页：先弹提示，等玩家按 OK 开钓 */
+        show_only(9);
+        return;
+    }
     if (s_tn.on && s_tn.remain_ms <= 0) {  /* 赛事时间到：证书页优先 */
         show_only(8); refresh_award();
         return;
@@ -1954,6 +2004,14 @@ static void refresh_ui(void) {
         case STATE_CATCH:
         case STATE_ESCAPE:                     show_only(2); refresh_result(&st);      break;
         default:                               show_only(0); refresh_scene(&st);       break;
+    }
+    /* 赛事进行中：顶栏中间项改为倒计时 mm:ss（原来是"最高 xxx"）。
+     * 只在秒数变化时 set_text（缓存比对），不每帧重绘，符合防卡顿铁律。 */
+    if (s_tn.on && s_tn.remain_ms > 0) {
+        int sec = (s_tn.remain_ms + 999) / 1000;
+        char tbuf[16];
+        snprintf(tbuf, sizeof(tbuf), "%02d:%02d", sec / 60, sec % 60);
+        set_text_cached(g_lbl_high, tbuf);
     }
 }
 
@@ -2031,6 +2089,20 @@ static void handle_btn(bsp_btn_t btn, bsp_btn_ev_t ev) {
      * —— 菜单一闪即关还顺手抛竿（模拟器实测复现过）。
      * 必须放在所有状态分支之前，否则菜单/图鉴会先把它吃掉。 */
     if (ev == BSP_BTN_CLICK && btn == BSP_BTN_OK && fishing_hold_take_stale_click()) {
+        return;
+    }
+
+    /* ---- 赛事准备页：OK 开钓（复位计分+倒计时+抛竿），其余键吞掉 ---- */
+    if (s_tn_starting) {
+        if (ev == BSP_BTN_CLICK && btn == BSP_BTN_OK) {
+            s_tn_starting = false;
+            s_tn.on = true; s_tn.remain_ms = TOURNEY_DURATION_MS;
+            s_tn.score = 0; s_tn.catches = 0; s_tn.species_bits = 0;
+            s_award_shown = -1;
+            fishing_exit_menu();
+            fishing_cast();
+            fishing_audio_play(SFX_CLICK);
+        }
         return;
     }
 
@@ -2149,12 +2221,9 @@ static void handle_btn(bsp_btn_t btn, bsp_btn_ev_t ev) {
             } else if (g_menu_idx == 4) {
                 fishing_open_codex_list();
             } else if (g_menu_idx == 6) {
-                /* 赛事：开工！复位本场计分、倒计时，然后照常抛竿进钓鱼流程。 */
-                s_tn.on = true; s_tn.remain_ms = TOURNEY_DURATION_MS;
-                s_tn.score = 0; s_tn.catches = 0; s_tn.species_bits = 0;
-                s_award_shown = -1;
-                fishing_exit_menu();
-                fishing_cast();
+                /* 赛事：先弹准备页提示"赛事开始"，玩家按 OK 才复位计分并开钓。 */
+                s_tn_starting = true;
+                fishing_audio_play(SFX_CLICK);
             } else if (g_menu_idx == 5) {
                 /* 声音：只有开/关两态，单击直接切、立刻存 —— 不进"编辑态"，
                  * 也就没有"进编辑再按上下"这一层多余操作。切换后紧跟的那声
@@ -2193,6 +2262,12 @@ static void handle_btn(bsp_btn_t btn, bsp_btn_ev_t ev) {
  * BSP 那一侧的 BSP_BTN_LONG 仍然会发，但应用层已经一律忽略（各分支只认
  * CLICK / PRESS），所以不会出现"菜单刚开出来又被 1.5 秒的长按关掉"。 */
 static void handle_long_press(void) {
+    /* 赛事准备页长按 = 取消赛事回菜单（底层还在 STATE_MENU，不要 exit_menu） */
+    if (s_tn_starting) {
+        s_tn_starting = false;
+        fishing_audio_play(SFX_CLICK);
+        return;
+    }
     fishing_status_t st;
     fishing_get_status(&st);
     switch (st.state) {

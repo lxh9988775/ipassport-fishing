@@ -36,7 +36,7 @@ SCR_W, SCR_H = 240, 320
 # 运行期互斥的面板（来源：show_only() 的 which 编号）
 PANELS = {"g_scene": 0, "g_reel": 1, "g_result": 2, "g_menu": 3, "g_codex": 4,
           "g_spot_pick": 5, "g_sub_pick": 6, "g_cdx_list": 7,
-          "g_award": 8}   # 赛事晋级证书：show_only(8)，与其余面板运行期互斥
+          "g_award": 8, "g_tn_start": 9}   # 赛事证书(8)/准备页(9)：show_only 与其余面板运行期互斥
 # 铺满整屏的层：四角被圆角涂黑是设计的一部分（遮的是背景边缘，不是内容）
 # g_tint 是氛围染色层，同样铺满整屏、同样只判出屏不参与压盖关系。
 FULL_BLEED = set(PANELS) | {"g_bg", "hud", "g_tint", "hint_bar"}
