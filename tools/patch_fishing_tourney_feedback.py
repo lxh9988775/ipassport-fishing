@@ -30,9 +30,9 @@ def add(label, old, new, expect=1):
 # ---------- 1) 赛事准备中标志 ----------
 add("1 赛事准备标志",
 '''static tourney_t s_tn = { false, 0, 0, 0, 0, 0 };
-#define TOURNEY_DURATION_MS 180000   /* 3 分钟（待用户最终拍板，改这里即可） */''',
+#define TOURNEY_DURATION_MS 90000    /* 90 秒（用户 2026-12-09 定：3 分钟太长） */''',
 '''static tourney_t s_tn = { false, 0, 0, 0, 0, 0 };
-#define TOURNEY_DURATION_MS 180000   /* 3 分钟（待用户最终拍板，改这里即可） */
+#define TOURNEY_DURATION_MS 90000    /* 90 秒（用户 2026-12-09 定：3 分钟太长） */
 /* === TOURNEY_FEEDBACK_PATCH v1 === 赛事准备页标志：
  * true = 玩家在菜单选了「赛事」但还没按 OK 开钓，此时显示准备页。
  * 单独放，不改 tourney_t 结构（避免动 NVS/存档相关的初始化）。 */
@@ -85,7 +85,7 @@ add("3 准备页面板创建",
         lv_obj_set_pos(cup, 98, 60);
     }
     {
-        lv_obj_t *t = make_label(g_tn_start, "限时 3 分钟", 62, 126, lv_color_make(108, 190, 174));
+        lv_obj_t *t = make_label(g_tn_start, "限时 90 秒", 62, 126, lv_color_make(108, 190, 174));
         use_cjk(t);
     }
     {

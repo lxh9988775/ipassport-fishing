@@ -10,7 +10,7 @@
     标题"赛事开始" (56,26) 16px 金
     分隔线 (30,52,180,1)
     奖杯 (98,60) 44x48（复用 award_trophy）
-    "限时 3 分钟" (62,126) 16px 青
+    "限时 90 秒" (62,126) 16px 青
     "按得分晋级" (66,156) 16px 白
   倒计时：g_lbl_high 原位置 (96,4) 16px 金
 """
@@ -67,7 +67,7 @@ def screen2_start():
     cup = load("award_trophy.png")
     im.alpha_composite(cup, (98, 60 + py))
     d = ImageDraw.Draw(im)
-    d.text((62, 126 + py), "限时 3 分钟", font=f16, fill=TEAL)
+    d.text((62, 126 + py), "限时 90 秒", font=f16, fill=TEAL)
     d.text((66, 156 + py), "按得分晋级", font=f16, fill=WHITE)
     # 底部提示条
     d.rectangle([0, 298, 240, 320], fill=(12, 28, 52))
@@ -80,7 +80,7 @@ def screen3_reel():
     im = load("reel_real.png").copy()
     d = ImageDraw.Draw(im)
     # 顶栏中间改倒计时（金色）
-    d.text((96, 4), "02:47", font=f16b, fill=GOLD)
+    d.text((96, 4), "01:17", font=f16b, fill=GOLD)
     # 左下角加小"赛事中"角标，明确这是比赛（真实底图上叠，坐标标注清楚）
     d.rectangle([8, 226, 62, 240], fill=INK)
     d.rectangle([8, 226, 62, 240], outline=FRAME, width=1)

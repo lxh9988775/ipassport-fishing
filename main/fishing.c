@@ -335,7 +335,7 @@ typedef struct {
     int    end_ms;        /* 结束时间戳（用于证书页用时） */
 } tourney_t;
 static tourney_t s_tn = { false, 0, 0, 0, 0, 0 };
-#define TOURNEY_DURATION_MS 180000   /* 3 分钟（待用户最终拍板，改这里即可） */
+#define TOURNEY_DURATION_MS 90000    /* 90 秒（用户 2026-12-09 定：3 分钟太长） */
 /* === TOURNEY_FEEDBACK_PATCH v1 === 赛事准备页标志：
  * true = 玩家在菜单选了「赛事」但还没按 OK 开钓，此时显示准备页。
  * 单独放，不改 tourney_t 结构（避免动 NVS/存档相关的初始化）。 */
@@ -877,7 +877,7 @@ static void build_ui(void) {
         lv_obj_set_pos(cup, 98, 60);
     }
     {
-        lv_obj_t *t = make_label(g_tn_start, "限时 3 分钟", 62, 126, lv_color_make(108, 190, 174));
+        lv_obj_t *t = make_label(g_tn_start, "限时 90 秒", 62, 126, lv_color_make(108, 190, 174));
         use_cjk(t);
     }
     {
@@ -1617,7 +1617,7 @@ static void refresh_award(void) {
     lv_label_set_text(g_award_sub, buf);
     snprintf(buf, sizeof(buf), "+%d", s_tn.score);
     lv_label_set_text(g_award_pts, buf);
-    int used = TOURNEY_DURATION_MS / 1000;   /* 赛事打满全程：用时 3:00 */
+    int used = TOURNEY_DURATION_MS / 1000;   /* 赛事打满全程：用时 1:30 */
     int species = 0; for (int i = 0; i < FISH_SPECIES_COUNT; ++i) if (s_tn.species_bits & (1u << i)) species++;
     const char *grade = s_tn.score >= 180 ? "S" : (s_tn.score >= 80 ? "A" : "B");
     snprintf(buf, sizeof(buf), "鱼种 %d · 用时 %d:%02d · 评级 %s",
