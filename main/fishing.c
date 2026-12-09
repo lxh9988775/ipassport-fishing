@@ -384,12 +384,12 @@ static lv_obj_t *g_cdx_prog    = NULL;
 
 /* v5 C+2 新页面：选钓场 / 选标点 / 图鉴列表 */
 static lv_obj_t *g_spot_pick   = NULL;
-static lv_obj_t *g_spot_rows[FISH_SPOT_COUNT];
-static lv_obj_t *g_spot_thumbs[FISH_SPOT_COUNT];
-static lv_obj_t *g_spot_names[FISH_SPOT_COUNT];
-static lv_obj_t *g_spot_subs[FISH_SPOT_COUNT];
-static lv_obj_t *g_spot_hooks[FISH_SPOT_COUNT];
-static lv_obj_t *g_spot_new[FISH_SPOT_COUNT];
+static lv_obj_t *g_spot_rows[FISH_SPOT_COUNT + 1];  /* +1=海洋牧场行 */
+static lv_obj_t *g_spot_thumbs[FISH_SPOT_COUNT + 1];  /* +1=海洋牧场行 */
+static lv_obj_t *g_spot_names[FISH_SPOT_COUNT + 1];  /* +1=海洋牧场行 */
+static lv_obj_t *g_spot_subs[FISH_SPOT_COUNT + 1];  /* +1=海洋牧场行 */
+static lv_obj_t *g_spot_hooks[FISH_SPOT_COUNT + 1];  /* +1=海洋牧场行 */
+static lv_obj_t *g_spot_new[FISH_SPOT_COUNT + 1];  /* +1=海洋牧场行 */
 static lv_obj_t *g_spot_selbar = NULL;
 static int g_spot_pick_idx = 0;   /* 选钓场页光标（含未解锁场，只查看不进入） */
 
@@ -1020,50 +1020,57 @@ static void build_ui(void) {
     lv_obj_add_flag(g_spot_pick, LV_OBJ_FLAG_HIDDEN);
     make_label(g_spot_pick, "选钓场", 14, 10, lv_color_white());
     make_label(g_spot_pick, "天色为首，去哪下竿", 14, 30, lv_color_make(140, 164, 190));
-    /* 五行逐条展开（不用循环）：布局检查器按源码常量还原坐标，
-     * 数组循环里的 i 求不出值，会漏检选钓场页的出屏/压盖。 */
+    /* 六行逐条展开（不用循环）：布局检查器按源码常量还原坐标。
+     * v6 设定2：前 5 行真实钓场，第 6 行「海洋牧场」入场券。
+     * 6 行压紧：面板内 y=40+i*38，行高 35 → 末行底 40+5*38+35=265 < 面板 274。 */
     {
-        lv_obj_t *spot_row0 = make_panel(g_spot_pick, 10, 46, 220, 42, PANEL_C);
+        lv_obj_t *spot_row0 = make_panel(g_spot_pick, 10, 52, 220, 34, PANEL_C);
         g_spot_rows[0] = spot_row0;
-        g_spot_thumbs[0] = lv_img_create(spot_row0); lv_img_set_src(g_spot_thumbs[0], THUMB_BG_IMG[0]); lv_obj_set_pos(g_spot_thumbs[0], 6, 5);
-        /* X-01：两行 12px（行高 15，行距 17 ≥ 15）；原三行 16px 行距仅 11px 必叠字。
-         * 第一行=钓场名 + 锁/NEW（右侧），第二行=标点数 + 鱼情/门槛。 */
-        g_spot_names[0] = make_label(spot_row0, "", 48, 4, WHITE_C); use_cjk12(g_spot_names[0]);
-        g_spot_subs[0]  = make_label(spot_row0, "2处标点", 48, 21, TEAL_C); use_cjk12(g_spot_subs[0]);
-        g_spot_hooks[0] = make_label(spot_row0, "", 104, 21, MUTED_C); use_cjk12(g_spot_hooks[0]);
-        g_spot_new[0]   = make_label(spot_row0, "", 196, 4, GOLD_C); use_cjk12(g_spot_new[0]);
-        lv_obj_t *spot_row1 = make_panel(g_spot_pick, 10, 93, 220, 42, PANEL_C);
+        g_spot_thumbs[0] = lv_img_create(spot_row0); lv_img_set_src(g_spot_thumbs[0], THUMB_BG_IMG[0]); lv_obj_set_pos(g_spot_thumbs[0], 6, 2);
+        g_spot_names[0] = make_label(spot_row0, "", 48, 2, WHITE_C); use_cjk12(g_spot_names[0]);
+        g_spot_subs[0]  = make_label(spot_row0, "2处标点", 48, 18, TEAL_C); use_cjk12(g_spot_subs[0]);
+        g_spot_hooks[0] = make_label(spot_row0, "", 104, 18, MUTED_C); use_cjk12(g_spot_hooks[0]);
+        g_spot_new[0]   = make_label(spot_row0, "", 196, 2, GOLD_C); use_cjk12(g_spot_new[0]);
+        lv_obj_t *spot_row1 = make_panel(g_spot_pick, 10, 88, 220, 34, PANEL_C);
         g_spot_rows[1] = spot_row1;
-        g_spot_thumbs[1] = lv_img_create(spot_row1); lv_img_set_src(g_spot_thumbs[1], THUMB_BG_IMG[1]); lv_obj_set_pos(g_spot_thumbs[1], 6, 5);
-        g_spot_names[1] = make_label(spot_row1, "", 48, 4, WHITE_C); use_cjk12(g_spot_names[1]);
-        g_spot_subs[1]  = make_label(spot_row1, "2处标点", 48, 21, TEAL_C); use_cjk12(g_spot_subs[1]);
-        g_spot_hooks[1] = make_label(spot_row1, "", 104, 21, MUTED_C); use_cjk12(g_spot_hooks[1]);
-        g_spot_new[1]   = make_label(spot_row1, "", 196, 4, GOLD_C); use_cjk12(g_spot_new[1]);
-        lv_obj_t *spot_row2 = make_panel(g_spot_pick, 10, 140, 220, 42, PANEL_C);
+        g_spot_thumbs[1] = lv_img_create(spot_row1); lv_img_set_src(g_spot_thumbs[1], THUMB_BG_IMG[1]); lv_obj_set_pos(g_spot_thumbs[1], 6, 3);
+        g_spot_names[1] = make_label(spot_row1, "", 48, 2, WHITE_C); use_cjk12(g_spot_names[1]);
+        g_spot_subs[1]  = make_label(spot_row1, "2处标点", 48, 18, TEAL_C); use_cjk12(g_spot_subs[1]);
+        g_spot_hooks[1] = make_label(spot_row1, "", 104, 18, MUTED_C); use_cjk12(g_spot_hooks[1]);
+        g_spot_new[1]   = make_label(spot_row1, "", 196, 2, GOLD_C); use_cjk12(g_spot_new[1]);
+        lv_obj_t *spot_row2 = make_panel(g_spot_pick, 10, 124, 220, 34, PANEL_C);
         g_spot_rows[2] = spot_row2;
-        g_spot_thumbs[2] = lv_img_create(spot_row2); lv_img_set_src(g_spot_thumbs[2], THUMB_BG_IMG[2]); lv_obj_set_pos(g_spot_thumbs[2], 6, 5);
-        g_spot_names[2] = make_label(spot_row2, "", 48, 4, WHITE_C); use_cjk12(g_spot_names[2]);
-        g_spot_subs[2]  = make_label(spot_row2, "2处标点", 48, 21, TEAL_C); use_cjk12(g_spot_subs[2]);
-        g_spot_hooks[2] = make_label(spot_row2, "", 104, 21, MUTED_C); use_cjk12(g_spot_hooks[2]);
-        g_spot_new[2]   = make_label(spot_row2, "", 196, 4, GOLD_C); use_cjk12(g_spot_new[2]);
-        lv_obj_t *spot_row3 = make_panel(g_spot_pick, 10, 187, 220, 42, PANEL_C);
+        g_spot_thumbs[2] = lv_img_create(spot_row2); lv_img_set_src(g_spot_thumbs[2], THUMB_BG_IMG[2]); lv_obj_set_pos(g_spot_thumbs[2], 6, 3);
+        g_spot_names[2] = make_label(spot_row2, "", 48, 2, WHITE_C); use_cjk12(g_spot_names[2]);
+        g_spot_subs[2]  = make_label(spot_row2, "2处标点", 48, 18, TEAL_C); use_cjk12(g_spot_subs[2]);
+        g_spot_hooks[2] = make_label(spot_row2, "", 104, 18, MUTED_C); use_cjk12(g_spot_hooks[2]);
+        g_spot_new[2]   = make_label(spot_row2, "", 196, 2, GOLD_C); use_cjk12(g_spot_new[2]);
+        lv_obj_t *spot_row3 = make_panel(g_spot_pick, 10, 160, 220, 34, PANEL_C);
         g_spot_rows[3] = spot_row3;
-        g_spot_thumbs[3] = lv_img_create(spot_row3); lv_img_set_src(g_spot_thumbs[3], THUMB_BG_IMG[3]); lv_obj_set_pos(g_spot_thumbs[3], 6, 5);
-        g_spot_names[3] = make_label(spot_row3, "", 48, 4, WHITE_C); use_cjk12(g_spot_names[3]);
-        g_spot_subs[3]  = make_label(spot_row3, "2处标点", 48, 21, TEAL_C); use_cjk12(g_spot_subs[3]);
-        g_spot_hooks[3] = make_label(spot_row3, "", 104, 21, MUTED_C); use_cjk12(g_spot_hooks[3]);
-        g_spot_new[3]   = make_label(spot_row3, "", 196, 4, GOLD_C); use_cjk12(g_spot_new[3]);
-        lv_obj_t *spot_row4 = make_panel(g_spot_pick, 10, 234, 220, 42, PANEL_C);
+        g_spot_thumbs[3] = lv_img_create(spot_row3); lv_img_set_src(g_spot_thumbs[3], THUMB_BG_IMG[3]); lv_obj_set_pos(g_spot_thumbs[3], 6, 3);
+        g_spot_names[3] = make_label(spot_row3, "", 48, 2, WHITE_C); use_cjk12(g_spot_names[3]);
+        g_spot_subs[3]  = make_label(spot_row3, "2处标点", 48, 18, TEAL_C); use_cjk12(g_spot_subs[3]);
+        g_spot_hooks[3] = make_label(spot_row3, "", 104, 18, MUTED_C); use_cjk12(g_spot_hooks[3]);
+        g_spot_new[3]   = make_label(spot_row3, "", 196, 2, GOLD_C); use_cjk12(g_spot_new[3]);
+        lv_obj_t *spot_row4 = make_panel(g_spot_pick, 10, 196, 220, 34, PANEL_C);
         g_spot_rows[4] = spot_row4;
-        g_spot_thumbs[4] = lv_img_create(spot_row4); lv_img_set_src(g_spot_thumbs[4], THUMB_BG_IMG[4]); lv_obj_set_pos(g_spot_thumbs[4], 6, 5);
-        g_spot_names[4] = make_label(spot_row4, "", 48, 4, WHITE_C); use_cjk12(g_spot_names[4]);
-        g_spot_subs[4]  = make_label(spot_row4, "2处标点", 48, 21, TEAL_C); use_cjk12(g_spot_subs[4]);
-        g_spot_hooks[4] = make_label(spot_row4, "", 104, 21, MUTED_C); use_cjk12(g_spot_hooks[4]);
-        g_spot_new[4]   = make_label(spot_row4, "", 196, 4, GOLD_C); use_cjk12(g_spot_new[4]);
+        g_spot_thumbs[4] = lv_img_create(spot_row4); lv_img_set_src(g_spot_thumbs[4], THUMB_BG_IMG[4]); lv_obj_set_pos(g_spot_thumbs[4], 6, 3);
+        g_spot_names[4] = make_label(spot_row4, "", 48, 2, WHITE_C); use_cjk12(g_spot_names[4]);
+        g_spot_subs[4]  = make_label(spot_row4, "2处标点", 48, 18, TEAL_C); use_cjk12(g_spot_subs[4]);
+        g_spot_hooks[4] = make_label(spot_row4, "", 104, 18, MUTED_C); use_cjk12(g_spot_hooks[4]);
+        g_spot_new[4]   = make_label(spot_row4, "", 196, 2, GOLD_C); use_cjk12(g_spot_new[4]);
+        /* 第6行：海洋牧场（v6 设定2）。缩略图用真实奖杯贴图（缩到 29x29）。 */
+        lv_obj_t *spot_row5 = make_panel(g_spot_pick, 10, 232, 220, 34, PANEL_C);
+        g_spot_rows[5] = spot_row5;
+        g_spot_thumbs[5] = lv_img_create(spot_row5); lv_img_set_src(g_spot_thumbs[5], &award_trophy); lv_obj_set_pos(g_spot_thumbs[5], 6, 3);
+        g_spot_names[5] = make_label(spot_row5, "海洋牧场", 48, 2, GOLD_C); use_cjk12(g_spot_names[5]);
+        g_spot_subs[5]  = make_label(spot_row5, "800分入场 · 5分钟", 48, 18, lv_color_make(214, 158, 92)); use_cjk12(g_spot_subs[5]);
+        g_spot_hooks[5] = make_label(spot_row5, "", 176, 18, MUTED_C); use_cjk12(g_spot_hooks[5]);
+        g_spot_new[5]   = make_label(spot_row5, "新", 196, 2, GOLD_C); use_cjk12(g_spot_new[5]);
     }
     g_spot_selbar = lv_obj_create(g_spot_pick);
-    lv_obj_set_size(g_spot_selbar, 3, 42);
-    lv_obj_set_pos(g_spot_selbar, 10, 46);
+    lv_obj_set_size(g_spot_selbar, 3, 34);
+    lv_obj_set_pos(g_spot_selbar, 10, 52);
     lv_obj_set_style_bg_color(g_spot_selbar, lv_color_make(198, 76, 104), 0);
     lv_obj_set_style_bg_opa(g_spot_selbar, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(g_spot_selbar, 0, 0);
@@ -1395,12 +1402,14 @@ static void refresh_scene(const fishing_status_t *st) {
     set_img_by_key(g_bait, &s_bait_img, (int)st->bait, BAIT_IMG[st->bait]);
 
     /* 双行胶囊：钓场 + 标点/主出鱼。两者都走文本缓存，标点没变时零 LVGL 调用。 */
-    set_text_cached(g_lbl_spot, fishing_spot_name(st->spot));
+    set_text_cached(g_lbl_spot, st->ranch_on ? "海洋牧场" : fishing_spot_name(st->spot));
     {
         char hint[64];
         char cap[128];
         subspot_hint(fishing_subspot(), hint, (int)sizeof(hint));
-        if (fishing_subspot() >= 0)
+        if (st->ranch_on)
+            snprintf(cap, sizeof(cap), "仅深海海鱼 · 得分×2");
+        else if (fishing_subspot() >= 0)
             snprintf(cap, sizeof(cap), "%s · %s", fishing_subspot_name(fishing_subspot()), hint);
         else
             snprintf(cap, sizeof(cap), "%s", hint);
@@ -1846,6 +1855,19 @@ static void refresh_spot_pick(void) {
         "晨晴 · 白条成群", "昏雨 · 鳜鱼藏石缝", "夜晴 · 金枪旗鱼",
         "黄昏 · 鲈鱼洄游", "夜晴 · 灯光诱鱼",
     };
+    /* v6 设定2 第6行：海洋牧场。动态显示积分余额/门槛，只出深海海鱼。 */
+    {
+        int cr = fishing_get_credits();
+        if (fishing_ranch_active()) set_text_cached(g_spot_names[5], "海洋牧场·在场");
+        else                        set_text_cached(g_spot_names[5], "海洋牧场");
+        /* 积分余额并入副标（x=48 起，"积分 8888/800 · 仅海鱼" 宽129 → 到177 < 196的"新"标）。
+         * hooks[5] 置空：原 x=176 放"积分 %d / %d"宽90会出屏(266>240)。 */
+        set_text_cached(g_spot_hooks[5], "");
+        snprintf(buf, sizeof(buf), "积分 %d/%d · 仅海鱼", cr, RANCH_TICKET_COST);
+        set_text_cached(g_spot_subs[5], buf);
+        lv_obj_set_style_img_opa(g_spot_thumbs[5], cr >= RANCH_TICKET_COST ? 255 : 120, 0);
+        lv_obj_set_style_text_color(g_spot_names[5], cr >= RANCH_TICKET_COST ? GOLD_C : lv_color_make(120, 132, 148), 0);
+    }
     static int drawn_sel = -1;
     static int drawn_lock_mask = -1;   /* 解锁状态影子：只在变化时动文字颜色，避免每帧 invalidate */
     char buf[64];
@@ -1885,11 +1907,11 @@ static void refresh_spot_pick(void) {
     /* 选中态只在光标真的移动时碰样式（周期性重设样式=整页重绘） */
     if (drawn_sel != g_spot_pick_idx) {
         if (g_spot_pick_idx < 0) g_spot_pick_idx = 0;
-        if (g_spot_pick_idx >= FISH_SPOT_COUNT) g_spot_pick_idx = FISH_SPOT_COUNT - 1;
-        for (int i = 0; i < FISH_SPOT_COUNT; ++i)
+        if (g_spot_pick_idx >= FISH_SPOT_COUNT + 1) g_spot_pick_idx = FISH_SPOT_COUNT;
+        for (int i = 0; i < FISH_SPOT_COUNT + 1; ++i)
             lv_obj_set_style_bg_color(g_spot_rows[i],
                 (i == g_spot_pick_idx) ? lv_color_make(24, 46, 74) : lv_color_make(16, 32, 54), 0);
-        lv_obj_set_pos(g_spot_selbar, 10, 46 + g_spot_pick_idx * 47);
+        lv_obj_set_pos(g_spot_selbar, 10, 52 + g_spot_pick_idx * 36);
         drawn_sel = g_spot_pick_idx;
     }
 }
@@ -2009,6 +2031,12 @@ static void refresh_ui(void) {
      * 只在秒数变化时 set_text（缓存比对），不每帧重绘，符合防卡顿铁律。 */
     if (s_tn.on && s_tn.remain_ms > 0) {
         int sec = (s_tn.remain_ms + 999) / 1000;
+        char tbuf[16];
+        snprintf(tbuf, sizeof(tbuf), "%02d:%02d", sec / 60, sec % 60);
+        set_text_cached(g_lbl_high, tbuf);
+    } else if (st.ranch_on && st.ranch_left_ms > 0) {
+        /* v6 设定2 海洋牧场倒计时：只在秒变化时 set_text（缓存比对，防卡顿）。 */
+        int sec = (st.ranch_left_ms + 999) / 1000;
         char tbuf[16];
         snprintf(tbuf, sizeof(tbuf), "%02d:%02d", sec / 60, sec % 60);
         set_text_cached(g_lbl_high, tbuf);
@@ -2148,11 +2176,18 @@ static void handle_btn(bsp_btn_t btn, bsp_btn_ev_t ev) {
     /* ---- v5 选钓场 ---- */
     if (st.state == STATE_SPOT_SELECT) {
         if (ev != BSP_BTN_CLICK) return;
-        if (btn == BSP_BTN_UP)        g_spot_pick_idx = (g_spot_pick_idx - 1 + FISH_SPOT_COUNT) % FISH_SPOT_COUNT;
-        else if (btn == BSP_BTN_DOWN) g_spot_pick_idx = (g_spot_pick_idx + 1) % FISH_SPOT_COUNT;
+        if (btn == BSP_BTN_UP)        g_spot_pick_idx = (g_spot_pick_idx - 1 + FISH_SPOT_COUNT + 1) % (FISH_SPOT_COUNT + 1);
+        else if (btn == BSP_BTN_DOWN) g_spot_pick_idx = (g_spot_pick_idx + 1) % (FISH_SPOT_COUNT + 1);
         else if (btn == BSP_BTN_OK) {
-            /* 未解锁场只让看，不让进；提示条常驻"再钓 N 条解锁 X"，不是静默无反应 */
-            if (fishing_spot_unlocked((spot_t)g_spot_pick_idx)) {
+            if (g_spot_pick_idx == FISH_SPOT_COUNT) {
+                /* v6 设定2 海洋牧场：积分够才扣费进场；切深海场 + 开牧场修饰器。
+                 * 抽鱼在逻辑层已锁死只出深海海鱼（verify_ranch_sea.py 验证）。 */
+                if (fishing_enter_ranch()) {
+                    fishing_exit_menu();
+                    fishing_cast();
+                }
+            } else if (fishing_spot_unlocked((spot_t)g_spot_pick_idx)) {
+                /* 未解锁场只让看，不让进；提示条常驻"再钓 N 条解锁 X"，不是静默无反应 */
                 fishing_select_spot(g_spot_pick_idx);
                 fishing_open_subspot_select();
             }

@@ -30,7 +30,7 @@ extern "C" {
 #endif
 
 /* ===================== 版本 / 容量 / 能力位（升级预留） ===================== */
-#define FISHING_SCHEMA_VER   3      /* 存档结构版本：结构变动才 +1，触发迁移。
+#define FISHING_SCHEMA_VER   4      /* v4: 追加 设定2/3/4 尾段（积分/事件/竿属性/幽灵纪录） */      /* 存档结构版本：结构变动才 +1，触发迁移。
                                      * v4: +first_day[CAP] +best_wgt[CAP]，schema 1 存档自动迁移填 0；
                                      * v5: +codex_subspot[CAP]，schema 1/2 存档自动迁移填 0 */
 #define FISHING_CONTENT_VER  2      /* 内容版本：改数值/文案 +1，不触发迁移 */
@@ -43,6 +43,7 @@ extern "C" {
 #define FEAT_RODS    0x0008u        /* 鱼竿选择 */
 #define FEAT_BLE     0x0010u        /* 蓝牙联机（Phase 4 预留） */
 #define FEAT_DAILY   0x0020u        /* 每日挑战（预留） */
+#define FEAT_META    0x0040u        /* v6 设定2/3/4：积分/牧场/事件/竿属性 */
 
 /* 当前固件实际支持的能力位：IDE 阶段据此决定是否展示对应入口 */
 #define FISHING_SUPPORTED_FEATURES (FEAT_SINGLE | FEAT_CODEX | FEAT_LEVELS | FEAT_RODS)
@@ -149,6 +150,27 @@ typedef enum {
     EVT_BACK_IDLE      /* 结算完毕回到待机 */
 } fishing_event_t;
 
+/* ===== v6 设定3：随机事件。只改权重/倍率，不碰收线四拍。 =====
+ * 三段式由 UI 层驱动：预警 30s -> 持续 120~180s -> 结算提示。
+ * 逻辑层只认 EV_* 类型，负责在抽鱼/计分/咬钩窗口上叠加覆盖。 */
+typedef enum {
+    FX_NONE = 0,     /* 无事件 */
+    FX_FLOOD,        /* 山洪泄流：溪流大鱼概率↑（体长分位↑ + 稀有度↑） */
+    FX_MIGRATE,      /* 鱼群洄游：某一种鱼权重×3 */
+    FX_GOLDEN,       /* 黄金时刻：全场积分×2 */
+    FX_COLDFRONT     /* 寒潮来袭：咬钩窗口变短但稀有鱼更多 */
+} fx_event_t;
+
+/* ===== v6 设定4：鱼竿四条属性线（0..MAX 级，控制类不提速） ===== */
+typedef enum {
+    ROD_ATTR_LURE = 0,   /* 诱鱼：适配鱼种概率↑ */
+    ROD_ATTR_LINE,       /* 线强：大鱼冲刺时进度少掉一点 */
+    ROD_ATTR_SWEET,      /* 稳甜区：冲刺时鱼的抖动减小 */
+    ROD_ATTR_PREC,       /* 精准：提竿窗口判定更宽容 */
+    ROD_ATTR_COUNT
+} rod_attr_t;
+#define ROD_ATTR_MAX_LEVEL 5
+
 /* ===================== 数据表 ===================== */
 typedef struct {
     const char *name;      /* 中文名 */
@@ -241,6 +263,13 @@ typedef struct {
     /* --- 图鉴 / 进度 --- */
     int  codex_total;    /* 已收录种类数 */
     int  total_catch;    /* 累计捕获数 */
+
+    /* --- v6 设定2/3/4 只读展示 --- */
+    int  credits;        /* 积分余额 */
+    bool ranch_on;       /* 海洋牧场是否在场 */
+    int  ranch_left_ms;  /* 牧场剩余 ms（0=不在场） */
+    int  fx;             /* 当前事件 fx_event_t */
+    int  fx_left_ms;     /* 当前事件剩余 ms */
 } fishing_status_t;
 
 /* ===================== 生命周期 ===================== */
@@ -361,7 +390,38 @@ void fishing_codex_move(int delta);
 void fishing_codex_toggle_info(void);
 int  fishing_codex_cursor(void);
 
-/* ===================== 存档（版本化，便于 v3 迁移） ===================== */
+/* ===================== v6 设定2/3/4：积分 / 牧场 / 事件 / 养成 ===================== */
+/* 积分：上鱼按得分产出；UI 层每次变化后调 fishing_save_serialize 落盘。 */
+int  fishing_get_credits(void);
+void fishing_add_credits(int n);
+bool fishing_spend_credits(int n);          /* 余额够才扣并返回 true */
+
+/* 设定2 海洋牧场：入场扣 800 分、限时 5 分钟；退出/到点由 tick 自动关。
+ * 在场时：稀有/传说权重×3、体长取偏上段、基础分×2。 */
+#define RANCH_TICKET_COST  800
+#define RANCH_DURATION_MS  300000
+bool fishing_enter_ranch(void);             /* 成功扣费进场返回 true */
+void fishing_exit_ranch(void);
+bool fishing_ranch_active(void);
+
+/* 设定3 随机事件：逻辑层只叠加权重/倍率；三段式计时由 UI 层负责。
+ * fishing_fx_start 会在到点时由 fishing_tick 自动发 EVT 之外的 UI 信号——
+ * 这里让 UI 传 now_ms，逻辑层只存"当前事件+结束时刻"，不自己计时显示。 */
+void fishing_fx_start(fx_event_t fx, int now_ms, int duration_ms);
+void fishing_fx_end(void);
+fx_event_t fishing_fx_current(void);
+int  fishing_fx_left_ms(int now_ms);
+
+/* 设定4 鱼竿属性：花积分升级（控制类，不提速）。 */
+int  fishing_rod_attr_level(int rod, int attr);
+int  fishing_rod_attr_cost(int cur_level);   /* 升到下一级的积分价 */
+bool fishing_rod_attr_upgrade(int rod, int attr); /* 扣费并+1，满级/余额不足返回 false */
+
+/* 设定4 大师赛幽灵对手：本地最好成绩（数量+总重），NVS 存。 */
+void fishing_ghost_get(int *out_count, int *out_weight);
+void fishing_ghost_submit(int count, int weight); /* 更好才覆盖 */
+
+/* ===================== 存档 ===================== */
 /* 序列化当前进度到 buf，返回实际字节数（0 表示容量不足） */
 int  fishing_save_serialize(uint8_t *buf, int cap);
 /* 载入存档：0=成功 1=已迁移(版本升级) -1=不认识的数据 -2=长度非法 */

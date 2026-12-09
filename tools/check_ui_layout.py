@@ -473,7 +473,7 @@ def check_spot_row_line_spacing() -> list:
     src = re.sub(r"//[^\n]*", "", src)
     lh12 = (load_font(FONT_C12) or {}).get("line_height", 15)
     lh16 = (load_font() or {}).get("line_height", 20)
-    for n in range(5):
+    for n in range(6):  # 0..4 真实钓场 + 5 海洋牧场（v6 设定2）
         m = re.search(r"spot_row%d\s*=\s*make_panel\([^)]*\);(.*?)(?=lv_obj_t\s*\*spot_row|\Z)" % n,
                       src, re.S)
         if not m:
@@ -500,6 +500,50 @@ def check_spot_row_line_spacing() -> list:
                 if gap < need:
                     problems.append("[叠字] spot_row%d: %s(y=%d) 与 %s(y=%d) 行距 %d < 行高 %d"
                                     % (n, a[0], a[2], b[0], b[2], gap, need))
+    return problems
+
+
+def check_ranch_row_text_width() -> list:
+    """v6 设定2 防线：海洋牧场第6行的动态文案（积分余额最坏值）不得出屏/压住"新"标。
+
+    g_spot_subs[5]/g_spot_hooks[5] 是数组元素 + set_text 动态文案，parse_source 跳过。
+    曾因"积分 %d / %d"放 x=176（宽90→266>240）出屏，这里补独立断言。
+    """
+    problems = []
+    src = open(os.path.join(ROOT, "main", "fishing.c"), encoding="utf-8").read()
+    from PIL import ImageFont
+    fp = "C:/Windows/Fonts/msyh.ttc"
+    if not os.path.exists(fp):
+        return problems
+    f12 = ImageFont.truetype(fp, 12)
+    # 从源码取第6行各 label 的 x 起点
+    xs = {}
+    for mm in re.finditer(r"(g_spot_(?:names|subs|hooks|new))\[5\]\s*=\s*make_label\([^,]+,\s*[^,]+,\s*([^,]+),", src):
+        try:
+            xs[mm.group(1)] = int(mm.group(2).strip())
+        except ValueError:
+            pass
+    # 最坏文案（积分4位 + 段位名 4 字）
+    worst = {
+        "g_spot_names[5]": "海洋牧场·在场",
+        "g_spot_subs[5]": "积分 8888/800 · 仅海鱼",
+        "g_spot_hooks[5]": "",
+        "g_spot_new[5]": "新",
+    }
+    for key, txt in worst.items():
+        if not txt or key not in xs:
+            continue
+        x = xs[key]
+        w = f12.getlength(txt)
+        right = x + w
+        if right > SCR_W - 2:
+            problems.append("[出屏] 牧场行 %s '%s' x=%d 宽%.0f → 右缘%.0f > %d"
+                            % (key, txt, x, w, right, SCR_W - 2))
+    # 副标（x=48）不得压住"新"标（x=196）
+    if "g_spot_subs[5]" in xs and "g_spot_new[5]" in xs:
+        sub_r = xs["g_spot_subs[5]"] + f12.getlength(worst["g_spot_subs[5]"])
+        if sub_r > xs["g_spot_new[5]"] - 2:
+            problems.append("[重叠] 牧场行副标右缘%.0f 压住'新'标 x=%d" % (sub_r, xs["g_spot_new[5]"]))
     return problems
 
 
@@ -782,6 +826,8 @@ def main() -> int:
 
     # X-01：数组元素不在 parse_source 范围，补一道行距断言，防止叠字复发
     problems += check_spot_row_line_spacing()
+    # v6 设定2：海洋牧场第6行动态文案出屏/压"新"标防线。
+    problems += check_ranch_row_text_width()
     # X-04：匿名 make_label（未赋值的页面标题）不进 parse_source，
     # 曾让"选钓场"压住 HUD 逃过检查。补一道面板标题 vs HUD 的独立断言。
     problems += check_panel_titles_vs_hud()

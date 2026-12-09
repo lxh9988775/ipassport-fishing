@@ -316,6 +316,19 @@ static int      g_total_catch = 0;
 static int      g_codex_cursor = 0;
 static fishing_mode_t g_mode = MODE_SINGLE;
 
+/* ===== v6 设定2/3/4 状态 =====
+ * 全部默认 0/false —— 老玩家、老存档、未用新 API 的测试完全等价旧行为。 */
+static int  g_credits       = 0;    /* 积分余额 */
+static bool g_ranch_on      = false;/* 海洋牧场在场 */
+static int  g_ranch_end_ms  = 0;    /* 牧场到点（绝对 ms） */
+static int  g_ranch_prev_spot = 0;  /* 进场前钓场，退出恢复（不存盘，临时覆盖） */
+static fx_event_t g_fx      = FX_NONE;
+static int  g_fx_end_ms     = 0;
+static int  g_fx_species    = -1;   /* 洄游事件指定鱼种 */
+static uint8_t g_rod_lv[FISH_ROD_COUNT][ROD_ATTR_COUNT]; /* 鱼竿属性等级 */
+static int  g_ghost_count   = 0;    /* 大师赛幽灵：最好数量 */
+static int  g_ghost_weight  = 0;    /* 大师赛幽灵：最好总重 g */
+
 /* ===================== 工具 ===================== */
 static int clampi(int v, int lo, int hi) {
     if (v < lo) return lo;
@@ -329,6 +342,9 @@ static int roll_length(const fish_species_t *f) {
     int r1 = rng_range(101);
     int r2 = rng_range(101);
     int frac = (r1 * r2) / 100;      /* 0..100，偏向小 */
+    /* v6 设定2海洋牧场 / 设定3山洪：体长取偏上段(60..100 分位)，鱼更大。
+     * 默认关闭时此分支不进，roll_length 与原版逐字节等价。 */
+    if (g_ranch_on || g_fx == FX_FLOOD) frac = 60 + (r1 * r2) * 40 / 10000;
     return (int)f->len_min_mm + span * frac / 100;
 }
 
@@ -353,11 +369,15 @@ static bool subspot_has_fish(const subspot_cfg_t *ss, int fish_id) {
  * 标点主出鱼再 ×3。全部是"改概率"不是"改解锁"：任一鱼在任一组合下权重都 >0，
  * 所以仍可能被抽到，只是稀/常见 —— 不锁死、不惩罚。用 long 累加防溢出。 */
 static int roll_species(void) {
-    const uint16_t *rw = SPOT_RARITY_W[g_spot];
+    /* v6 海洋牧场：强制锁定深海，不管玩家从哪个钓场进场。
+     * 权重表与 spot 位都用 SPOT_SEA，且下面还有主栖息地硬过滤，
+     * 牧场里钓出的每一条都是海鱼，白条/鲤鱼/草鱼等淡水鱼权重恒为 0。 */
+    const spot_t eff_spot = g_ranch_on ? SPOT_SEA : g_spot;
+    const uint16_t *rw = SPOT_RARITY_W[eff_spot];
     uint8_t bait_bit = (uint8_t)(1u << g_bait);
     uint32_t per_bit = 1u << (unsigned)g_env_period;   /* 0..3 -> bit0..3 */
     uint32_t wea_bit = 1u << (unsigned)g_env_weather;  /* 0..2 -> bit0..2 */
-    uint32_t spot_bit = 1u << (unsigned)g_spot;        /* 跨场鱼靠 spot_mask 命中 */
+    uint32_t spot_bit = 1u << (unsigned)eff_spot;      /* 牧场=深海位；跨场鱼靠 spot_mask 命中 */
     const subspot_cfg_t *ss = (g_subspot >= 0 && g_subspot < FISH_SUBSPOT_COUNT)
                             ? &SUBSPOTS[g_subspot] : NULL;
     long total = 0;
@@ -365,6 +385,8 @@ static int roll_species(void) {
     for (int i = 0; i < FISH_SPECIES_COUNT; ++i) {
         const fish_species_t *f = &SPECIES[i];
         if ((f->spot_mask & spot_bit) == 0) { w[i] = 0; continue; }
+        /* 海洋牧场硬约束：只认主栖息地=深海的海鱼，杜绝任何淡水鱼/河口鱼混入。 */
+        if (g_ranch_on && f->spot != (uint8_t)SPOT_SEA) { w[i] = 0; continue; }
         long v = rw[f->rarity];
         /* 时段：命中 ×3，否则 ×0.6（先乘 6 再除 10，保持整数） */
         if (f->period_pref & (uint8_t)per_bit) v *= 3;
@@ -375,13 +397,25 @@ static int roll_species(void) {
         if (f->bait_mask & bait_bit) v *= PREFERRED_BAIT_MULT;
         /* 标点主出鱼再 ×3 —— 只加概率，未命中的鱼权重不动，仍可能上钩 */
         if (subspot_has_fish(ss, i)) v *= 3;
+        /* v6 设定2 海洋牧场：稀有/传说权重×3（rarity>=2），鱼更好。 */
+        if (g_ranch_on && f->rarity >= 2) v *= 3;
+        /* v6 设定3 随机事件：只改权重，不改四拍。 */
+        if (g_fx == FX_FLOOD && f->rarity >= 2) v *= 3;         /* 山洪：大鱼/稀有更多 */
+        else if (g_fx == FX_MIGRATE && i == g_fx_species) v *= 3; /* 洄游：指定鱼种×3 */
+        else if (g_fx == FX_COLDFRONT && f->rarity >= 2) v *= 4; /* 寒潮：稀有鱼更多 */
+        /* v6 设定4 诱鱼：当前竿适配鱼种（bait_mask 命中）概率再↑，默认 0 级不动。 */
+        {
+            int lv = g_rod_lv[g_rod][ROD_ATTR_LURE];
+            if (lv > 0 && (f->bait_mask & bait_bit)) v = v * (100 + lv * 10) / 100;
+        }
         if (v < 1) v = 1;                        /* 保底不锁死 */
         w[i] = (int)v;
         total += v;
     }
-    if (total <= 0) {  /* 兜底：抽不到就给本钓点第一条（用 spot_mask，别给跨场外的鱼） */
+    if (total <= 0) {  /* 兜底：抽不到就给本钓点第一条（牧场只给深海海鱼） */
         for (int i = 0; i < FISH_SPECIES_COUNT; ++i)
-            if (SPECIES[i].spot_mask & spot_bit) return i;
+            if ((SPECIES[i].spot_mask & spot_bit) &&
+                (!g_ranch_on || SPECIES[i].spot == (uint8_t)SPOT_SEA)) return i;
         return 0;
     }
     long pick = (long)rng_range((int)total);
@@ -683,6 +717,11 @@ static int reel_update(int dt_ms) {
     else if (g_phase == 2) {
         fspd = base_spd * REEL_PHASE_BURST / 100;
         if (fspd > REEL_BURST_SPD_CAP) fspd = REEL_BURST_SPD_CAP;   /* 冲刺不得超过最快竿速 */
+        /* v6 稳甜区：每级冲刺鱼速 -6%（更易罩住），默认 0 级原样。 */
+        {
+            int sweet = g_rod_lv[g_rod][ROD_ATTR_SWEET];
+            if (sweet > 0) fspd = fspd * (100 - sweet * 6) / 100;
+        }
     }
 
     int diff = g_fish_target - g_fish_pos;
@@ -733,6 +772,11 @@ static int reel_update(int dt_ms) {
         g_contacted = true;
     } else {
         int decay = REEL_DECAY_BASE + (int)f->power * REEL_DECAY_POWER / 100;
+        /* v6 线强：每级掉速 -8%（控制类，不改涨速/进度增益，守四拍手感）。 */
+        {
+            int line_lv = g_rod_lv[g_rod][ROD_ATTR_LINE];
+            if (line_lv > 0 && g_phase == 2) decay = decay * (100 - line_lv * 8) / 100;
+        }
         g_progress -= decay * dt_ms / 1000;
         if (g_contacted) g_ever_out = true;
     }
@@ -756,6 +800,9 @@ static void commit_catch(void) {
     sc = sc * (int)r->mult100 / 100;
     sc = sc * (int)s->mult100 / 100;
     sc = sc * size_f / 100;
+    /* v6 设定2海洋牧场：基础得分×2；设定3黄金时刻：全场积分×2。 */
+    if (g_ranch_on) sc = sc * 2;
+    if (g_fx == FX_GOLDEN) sc = sc * 2;
     if (g_cur_perfect) sc = sc * REEL_PERFECT_MULT / 100;
     if (sc < 1) sc = 1;
 
@@ -778,6 +825,8 @@ static void commit_catch(void) {
 
     g_score += sc;
     if (g_score > g_high_score) g_high_score = g_score;
+    /* v6 积分产出：按本次得分的 1/10 产积分（100 分=10 积分），至少 1。 */
+    g_credits += (sc / 10 > 0) ? (sc / 10) : 1;
 
     g_last_catch.species    = g_cur_species;
     g_last_catch.len_mm     = g_cur_len_mm;
@@ -795,6 +844,11 @@ fishing_event_t fishing_tick(int now_ms) {
     g_last_tick_ms = now_ms;
     fishing_event_t evt = EVT_NONE;
 
+    /* v6 设定2 海洋牧场到点自动退场（5 分钟强制结算）。 */
+    if (g_ranch_on && now_ms >= g_ranch_end_ms) fishing_exit_ranch();  /* 到点恢复原钓场 */
+    /* v6 设定3 事件到点自动结束。 */
+    if (g_fx != FX_NONE && now_ms >= g_fx_end_ms) g_fx = FX_NONE;
+
     switch (g_state) {
         case STATE_CASTING: {
             if (now_ms - g_state_enter_ms >= CAST_ANIM_MS) {
@@ -806,6 +860,12 @@ fishing_event_t fishing_tick(int now_ms) {
         case STATE_WAITING: {
             if (now_ms - g_state_enter_ms >= g_wait_target_ms) {
                 g_bite_window_ms = SPOTS[g_spot].bite_window_ms;
+                /* v6 设定3寒潮：咬钩窗口×0.7（高风险）；设定4精准：每级+8% 窗口。 */
+                if (g_fx == FX_COLDFRONT) g_bite_window_ms = g_bite_window_ms * 7 / 10;
+                {
+                    int prec = g_rod_lv[g_rod][ROD_ATTR_PREC];
+                    if (prec > 0) g_bite_window_ms = g_bite_window_ms * (100 + prec * 8) / 100;
+                }
                 g_state = STATE_BITE;
                 g_state_enter_ms = now_ms;
                 evt = EVT_BITE_START;
@@ -893,6 +953,13 @@ void fishing_get_status(fishing_status_t *out) {
     int seen = 0;
     for (int i = 0; i < FISH_SPECIES_COUNT; ++i) if (g_codex_cnt[i] > 0) seen++;
     out->codex_total = seen;
+    out->credits       = g_credits;
+    out->ranch_on      = g_ranch_on;
+    out->ranch_left_ms = g_ranch_on ? (g_ranch_end_ms - g_last_tick_ms) : 0;
+    if (out->ranch_left_ms < 0) out->ranch_left_ms = 0;
+    out->fx            = (int)g_fx;
+    out->fx_left_ms    = (g_fx != FX_NONE) ? (g_fx_end_ms - g_last_tick_ms) : 0;
+    if (out->fx_left_ms < 0) out->fx_left_ms = 0;
 }
 
 int  fishing_get_high_score(void) { return g_high_score; }
@@ -1045,8 +1112,96 @@ const catch_result_t *fishing_last_catch(void) { return &g_last_catch; }
  */
 #define SAVE_HDR (4 + 2 + 2 + 4 + 4 + 4)
 
+/* ===================== v6 设定2/3/4 API ===================== */
+int fishing_get_credits(void) { return g_credits; }
+void fishing_add_credits(int n) { if (n > 0) g_credits += n; }
+bool fishing_spend_credits(int n) {
+    if (n <= 0 || g_credits < n) return false;
+    g_credits -= n;
+    return true;
+}
+
+bool fishing_enter_ranch(void) {
+    if (g_ranch_on) return false;
+    if (!fishing_spend_credits(RANCH_TICKET_COST)) return false;
+    /* 海洋牧场 = 深海海域：把当前钓场/标点一起切到深海，
+     * 保证咬口窗口/标点/场景名与"只出深海海鱼"一致；退出时恢复原场。 */
+    g_ranch_prev_spot = g_spot;
+    g_spot = SPOT_SEA;
+    g_subspot = fishing_first_subspot(SPOT_SEA);
+    g_ranch_on = true;
+    g_ranch_end_ms = g_last_tick_ms + RANCH_DURATION_MS;
+    return true;
+}
+void fishing_exit_ranch(void) {
+    if (!g_ranch_on) return;
+    g_ranch_on = false;
+    g_ranch_end_ms = 0;
+    /* 恢复进场前的钓场与标点（存档的 g_spot 不动，纯粹的临时覆盖）。 */
+    if (g_ranch_prev_spot >= 0 && g_ranch_prev_spot < SPOT_COUNT) {
+        g_spot = (spot_t)g_ranch_prev_spot;
+        g_subspot = fishing_first_subspot(g_spot);
+    }
+}
+bool fishing_ranch_active(void) { return g_ranch_on; }
+
+void fishing_fx_start(fx_event_t fx, int now_ms, int duration_ms) {
+    g_fx = fx;
+    g_fx_end_ms = now_ms + (duration_ms > 0 ? duration_ms : 150000);
+    /* 洄游：从本场可出现的鱼里随机指定一种 */
+    g_fx_species = -1;
+    if (fx == FX_MIGRATE) {
+        uint32_t bit = 1u << (unsigned)g_spot;
+        int pool[FISH_SPECIES_COUNT], n = 0;
+        for (int i = 0; i < FISH_SPECIES_COUNT; ++i)
+            if (SPECIES[i].spot_mask & bit) pool[n++] = i;
+        if (n > 0) g_fx_species = pool[rng_range(n)];
+    }
+}
+void fishing_fx_end(void) { g_fx = FX_NONE; g_fx_end_ms = 0; g_fx_species = -1; }
+fx_event_t fishing_fx_current(void) { return g_fx; }
+int fishing_fx_left_ms(int now_ms) {
+    if (g_fx == FX_NONE) return 0;
+    int left = g_fx_end_ms - now_ms;
+    return left > 0 ? left : 0;
+}
+
+int fishing_rod_attr_level(int rod, int attr) {
+    if (rod < 0 || rod >= FISH_ROD_COUNT || attr < 0 || attr >= ROD_ATTR_COUNT) return 0;
+    return g_rod_lv[rod][attr];
+}
+int fishing_rod_attr_cost(int cur_level) {
+    if (cur_level >= ROD_ATTR_MAX_LEVEL) return 0;
+    return 200 * (cur_level + 1);   /* 200/400/600/800/1000 */
+}
+bool fishing_rod_attr_upgrade(int rod, int attr) {
+    if (rod < 0 || rod >= FISH_ROD_COUNT || attr < 0 || attr >= ROD_ATTR_COUNT) return false;
+    int lv = g_rod_lv[rod][attr];
+    if (lv >= ROD_ATTR_MAX_LEVEL) return false;
+    int cost = fishing_rod_attr_cost(lv);
+    if (!fishing_spend_credits(cost)) return false;
+    g_rod_lv[rod][attr] = (uint8_t)(lv + 1);
+    return true;
+}
+
+void fishing_ghost_get(int *out_count, int *out_weight) {
+    if (out_count)  *out_count  = g_ghost_count;
+    if (out_weight) *out_weight = g_ghost_weight;
+}
+void fishing_ghost_submit(int count, int weight) {
+    /* 先比数量，数量相同比总重 */
+    if (count > g_ghost_count || (count == g_ghost_count && weight > g_ghost_weight)) {
+        g_ghost_count = count;
+        g_ghost_weight = weight;
+    }
+}
+
+/* 存档尾段 v4：积分(i32) + 竿属性(4*4 u8) + 幽灵(count i32 + weight i32)
+ *            + 牧场标志(u8) + 牧场剩余(i32) —— 共 4+16+8+1+4 = 33 字节 */
+#define META_TAIL_BYTES 33
+
 int fishing_save_size(void) {
-    return SAVE_HDR + FISHING_CODEX_CAP * (1 + 1 + 2 + 2 + 4 + 1);
+    return SAVE_HDR + FISHING_CODEX_CAP * (1 + 1 + 2 + 2 + 4 + 1) + META_TAIL_BYTES;
 }
 
 int fishing_save_serialize(uint8_t *buf, int cap) {
@@ -1098,6 +1253,27 @@ int fishing_save_serialize(uint8_t *buf, int cap) {
     }
     /* v5 首捕标点：存 id+1，0=未知；按 CAP 全量写，未用项为 0 */
     for (int i = 0; i < FISHING_CODEX_CAP; ++i) buf[p++] = g_codex_subspot[i];
+
+    /* v6 尾段：老存档没有这段，读出时按 0 迁移，不丢前面的进度。 */
+    {
+        int32_t cr = (int32_t)g_credits;
+        for (int i = 0; i < 4; ++i) buf[p++] = (uint8_t)(cr >> (8 * i));
+    }
+    for (int r = 0; r < FISH_ROD_COUNT; ++r)
+        for (int a = 0; a < ROD_ATTR_COUNT; ++a) buf[p++] = g_rod_lv[r][a];
+    {
+        int32_t gc = (int32_t)g_ghost_count;
+        for (int i = 0; i < 4; ++i) buf[p++] = (uint8_t)(gc >> (8 * i));
+        int32_t gw = (int32_t)g_ghost_weight;
+        for (int i = 0; i < 4; ++i) buf[p++] = (uint8_t)(gw >> (8 * i));
+    }
+    buf[p++] = g_ranch_on ? 1 : 0;
+    {
+        /* 存剩余秒数（不是绝对时刻——绝对时刻跨重启会失效） */
+        int32_t left = g_ranch_on ? (g_ranch_end_ms - g_last_tick_ms) / 1000 : 0;
+        if (left < 0) left = 0;
+        for (int i = 0; i < 4; ++i) buf[p++] = (uint8_t)(left >> (8 * i));
+    }
     return p;
 }
 
@@ -1148,6 +1324,33 @@ int fishing_save_apply(const uint8_t *buf, int len) {
      * ID 顺序未变、按 CAP 读，所以老档迁移不需要知道当时只有 24 种鱼。 */
     for (int i = 0; i < FISHING_CODEX_CAP; ++i)
         g_codex_subspot[i] = (p < len) ? buf[p++] : 0;
+
+    /* v6 尾段：缺数据一律按 0（老档迁移），不 return 错误。 */
+    {
+        int32_t cr = 0;
+        for (int i = 0; i < 4; ++i) { if (p < len) cr |= ((int32_t)buf[p++]) << (8 * i); }
+        g_credits = (int)cr;
+        if (g_credits < 0) g_credits = 0;
+    }
+    for (int r = 0; r < FISH_ROD_COUNT; ++r)
+        for (int a = 0; a < ROD_ATTR_COUNT; ++a) {
+            uint8_t lv = (p < len) ? buf[p++] : 0;
+            g_rod_lv[r][a] = (lv <= ROD_ATTR_MAX_LEVEL) ? lv : 0;
+        }
+    {
+        int32_t gc = 0, gw = 0;
+        for (int i = 0; i < 4; ++i) { if (p < len) gc |= ((int32_t)buf[p++]) << (8 * i); }
+        for (int i = 0; i < 4; ++i) { if (p < len) gw |= ((int32_t)buf[p++]) << (8 * i); }
+        g_ghost_count = gc > 0 ? gc : 0;
+        g_ghost_weight = gw > 0 ? gw : 0;
+    }
+    g_ranch_on = (p < len && buf[p++] == 1);
+    {
+        int32_t left = 0;
+        for (int i = 0; i < 4; ++i) { if (p < len) left |= ((int32_t)buf[p++]) << (8 * i); }
+        if (g_ranch_on && left > 0) g_ranch_end_ms = g_last_tick_ms + left * 1000;
+        else { g_ranch_on = false; g_ranch_end_ms = 0; }
+    }
     /* 迁移返回 1 = 老版本已升级；新字段缺数据按 0 处理，不丢老玩家任何进度 */
     return (schema < FISHING_SCHEMA_VER) ? 1 : 0;
 }
