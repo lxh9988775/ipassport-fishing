@@ -35,7 +35,8 @@ SCR_W, SCR_H = 240, 320
 
 # 运行期互斥的面板（来源：show_only() 的 which 编号）
 PANELS = {"g_scene": 0, "g_reel": 1, "g_result": 2, "g_menu": 3, "g_codex": 4,
-          "g_spot_pick": 5, "g_sub_pick": 6, "g_cdx_list": 7}
+          "g_spot_pick": 5, "g_sub_pick": 6, "g_cdx_list": 7,
+          "g_award": 8}   # 赛事晋级证书：show_only(8)，与其余面板运行期互斥
 # 铺满整屏的层：四角被圆角涂黑是设计的一部分（遮的是背景边缘，不是内容）
 # g_tint 是氛围染色层，同样铺满整屏、同样只判出屏不参与压盖关系。
 FULL_BLEED = set(PANELS) | {"g_bg", "hud", "g_tint", "hint_bar"}
@@ -67,6 +68,10 @@ SUBST = {
     "体型 %d-%d 厘米": "体型 10-250 厘米",
     "%s · 栖息于%s": "传说 · 栖息于静水塘",
     "收录 %d/%d   累计钓获 %d": "收录 24/24   累计钓获 8888",
+    # 赛事证书页：评级只有单字母 S/A/B；鱼种上限=鱼种总数；用时固定 3:00
+    "鱼种 %d · 用时 %d:%02d · 评级 %s": "鱼种 27 · 用时 3:00 · 评级 S",
+    "从 %s 晋级": "从 见习钓手 晋级",
+    "保级 · %s": "保级 · 钓鱼大师",
     # 图鉴底部两行（收集进度 + 里程碑），以及左上角环境标签
     "收录 %d/%d（%d%%）  钓获 %d": "收录 24/24（100%）  钓获 8888",
     "集齐 %d 种 · %s": "集齐 24 种 · 竿影大成",
@@ -113,11 +118,12 @@ ALLOW_OVERLAP = {
     frozenset(("g_menu_selbar", "menu_row3")),
     frozenset(("g_menu_selbar", "menu_row4")),
     frozenset(("g_menu_selbar", "menu_row5")),
+    frozenset(("g_menu_selbar", "menu_row6")),
     # 概念图 bevel 卡片：选中态=切换卡片自身底色 + 左侧红竖条（g_menu 级窄条，不与文字同级）。
     # 旧的 g_menu 级整行覆盖色块已删除（会盖住选中行文字，真机两图证实），故不再列入白名单。
-    *[frozenset(("g_menu_selbar", "menu_card%d" % i)) for i in range(6)],
-    *[frozenset(("g_menu_selbar", "menu_key%d" % i)) for i in range(6)],
-    *[frozenset(("g_menu_selbar", "menu_row%d" % i)) for i in range(6)],
+    *[frozenset(("g_menu_selbar", "menu_card%d" % i)) for i in range(7)],
+    *[frozenset(("g_menu_selbar", "menu_key%d" % i)) for i in range(7)],
+    *[frozenset(("g_menu_selbar", "menu_row%d" % i)) for i in range(7)],
     frozenset(("g_zone", "g_fishmark")),      # 鱼在捕捉区内是玩法本身
     frozenset(("prg_bg", "g_prg_fill")),
     frozenset(("g_batt_body", "g_batt_fill")),

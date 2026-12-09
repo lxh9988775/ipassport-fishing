@@ -28,4 +28,5 @@ target_sources(${COMPONENT_LIB} PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/../assets/fishing/ctrl_bg.c"
     "${CMAKE_CURRENT_LIST_DIR}/../assets/fishing/sonar_fish.c"
     "${CMAKE_CURRENT_LIST_DIR}/../assets/fishing/angler_boat.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../assets/fishing/award_trophy.c"
 )

@@ -13,6 +13,7 @@ extern const lv_image_dsc_t sonar_fish_cruise;
 extern const lv_image_dsc_t sonar_fish_warn;
 extern const lv_image_dsc_t sonar_fish_burst;
 extern const lv_image_dsc_t sonar_fish_rest;
+extern const lv_image_dsc_t award_trophy;
 
 #ifdef __cplusplus
 }

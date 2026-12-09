@@ -170,6 +170,27 @@ static void nvs_save_now(void) {
     nvs_close(h);
 }
 
+/* 赛事段位/最高分的读写。独立 key，刻意和游戏进度 blob 分开：
+ * 加赛事不用动 fishing_save_serialize 的结构，老存档照旧能读。 */
+static void nvs_load_tourney(void) {
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) return;
+    uint8_t v = 0;
+    if (nvs_get_u8(h, NVS_KEY_TN_RANK, &v) == ESP_OK && v < TN_RANK_COUNT) s_tn_rank = v;
+    uint32_t best = 0;
+    if (nvs_get_u32(h, NVS_KEY_TN_BEST, &best) == ESP_OK) s_tn_best = (int)best;
+    nvs_close(h);
+}
+
+static void nvs_save_tourney(void) {
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) return;
+    nvs_set_u8(h, NVS_KEY_TN_RANK, (uint8_t)s_tn_rank);
+    nvs_set_u32(h, NVS_KEY_TN_BEST, (uint32_t)s_tn_best);
+    nvs_commit(h);
+    nvs_close(h);
+}
+
 /* 声音开关的读写。用 READWRITE 打开（命名空间不存在时会自动建），
  * 读不到 key 就保持默认"开"——不能因为没存过就把用户的声音关掉。 */
 static void nvs_load_sound(void) {
@@ -294,18 +315,47 @@ static lv_obj_t *g_phase_badge = NULL;   /* 四拍色徽章（叠在底图鱼名
 static lv_obj_t *g_gear0       = NULL;   /* 竿速按钮选中绿块（叠在底图按钮 bevel 内） */
 static lv_obj_t *g_gear1       = NULL;
 
+/* === TOURNAY_PATCH v1 === 赛事外壳（UI 层，不动 fishing_logic 的玩法/存档）
+ * 赛事 = 限时计分模式：进赛事后现有钓鱼流程完全不变，每次上鱼把分累加到
+ * s_tn.score，倒计时到 0 弹证书页。段位/积分存独立 NVS key，不碰存档 blob。 */
+typedef struct {
+    bool   on;            /* 赛事进行中 */
+    int    remain_ms;     /* 剩余毫秒 */
+    int    score;         /* 本场累计得分 */
+    int    catches;       /* 本场上鱼数 */
+    int    species_bits;  /* 本场鱼种位图（bit i = 鱼 i），27 种放得下 */
+    int    end_ms;        /* 结束时间戳（用于证书页用时） */
+} tourney_t;
+static tourney_t s_tn = { false, 0, 0, 0, 0, 0 };
+#define TOURNEY_DURATION_MS 180000   /* 3 分钟（待用户最终拍板，改这里即可） */
+#define TN_RANK_COUNT 4
+static const char *const TN_RANKS[TN_RANK_COUNT] = { "见习钓手", "正式钓手", "资深钓手", "钓鱼大师" };
+static int s_tn_rank = 0;            /* 当前段位索引，NVS 持久化 */
+static int s_tn_best = 0;            /* 赛事最高分，NVS 持久化 */
+#define NVS_KEY_TN_RANK "tn_rank"
+#define NVS_KEY_TN_BEST "tn_best"
+
 /* 上鱼结算 */
 static lv_obj_t *g_result      = NULL;
 static lv_obj_t *g_res_img     = NULL;
 static lv_obj_t *g_res_name    = NULL;
 static lv_obj_t *g_res_info    = NULL;
 
+/* 赛事证书页 */
+static lv_obj_t *g_award       = NULL;
+static lv_obj_t *g_award_cup   = NULL;
+static lv_obj_t *g_award_title = NULL;
+static lv_obj_t *g_award_rank  = NULL;
+static lv_obj_t *g_award_sub   = NULL;
+static lv_obj_t *g_award_pts   = NULL;
+static lv_obj_t *g_award_stats = NULL;
+
 /* 菜单：5 项玩法设置 + 1 项声音开关（声音只有开/关两态，单击直接切，不进编辑态） */
 static lv_obj_t *g_menu        = NULL;
-static lv_obj_t *g_menu_rows[6];         /* 右侧 value label（真实游戏状态） */
-static lv_obj_t *g_menu_keys[6];         /* 左侧 key label（固定文案） */
+static lv_obj_t *g_menu_rows[7];         /* 右侧 value label（真实游戏状态） */
+static lv_obj_t *g_menu_keys[7];         /* 左侧 key label（固定文案） */
 static lv_obj_t *g_menu_selbar = NULL;   /* 选中行左侧 3px 红竖条 */
-static lv_obj_t *g_menu_cards[6];        /* 6 行卡片：选中态=切换自身底色，不用覆盖色块盖字 */
+static lv_obj_t *g_menu_cards[7];        /* 7 行卡片：选中态=切换自身底色，不用覆盖色块盖字 */
 static lv_obj_t *g_menu_subtitle = NULL;
 static int g_menu_idx = 0;
 static int g_menu_sel_last = -1;         /* 选中态缓存：只在 idx 变化时碰 LVGL */
@@ -754,6 +804,42 @@ static void build_ui(void) {
     lv_obj_set_style_text_line_space(g_res_info, 4, 0);
     lv_label_set_long_mode(g_res_info, LV_LABEL_LONG_WRAP);
 
+    /* ---------- 赛事晋级证书（B 方案，坐标与电脑试玩同源） ---------- */
+    g_award = lv_obj_create(scr);
+    lv_obj_set_size(g_award, SCR_W, SCR_H - HUD_H - 24);
+    lv_obj_set_pos(g_award, 0, HUD_H);
+    lv_obj_set_style_bg_color(g_award, lv_color_make(8, 24, 48), 0);
+    lv_obj_set_style_bg_opa(g_award, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(g_award, 0, 0);
+    lv_obj_set_style_pad_all(g_award, 0, 0);
+    lv_obj_clear_flag(g_award, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(g_award, LV_OBJ_FLAG_HIDDEN);
+    /* 双线金框：外框屏幕(12,32)-(228,286)，面板内减 HUD_H=22。
+     * 用 make_box 画 1px 线（不透明，不产生 alpha 混合），不用带边框的 panel 叠加。 */
+
+    make_box(g_award, 12, 10, 216, 2, lv_color_make(238, 190, 96));
+    make_box(g_award, 12, 262, 216, 2, lv_color_make(238, 190, 96));
+    make_box(g_award, 12, 10, 2, 254, lv_color_make(238, 190, 96));
+    make_box(g_award, 226, 10, 2, 254, lv_color_make(238, 190, 96));
+    make_box(g_award, 17, 15, 206, 1, lv_color_make(60, 90, 120));
+    make_box(g_award, 17, 259, 206, 1, lv_color_make(60, 90, 120));
+    make_box(g_award, 17, 15, 1, 244, lv_color_make(60, 90, 120));
+    make_box(g_award, 222, 15, 1, 244, lv_color_make(60, 90, 120));
+    g_award_title = make_label(g_award, "晋 级 证 书", 60, 22, lv_color_make(255, 224, 140));
+    use_cjk(g_award_title);
+    make_box(g_award, 30, 44, 180, 1, lv_color_make(238, 190, 96));
+    /* 奖杯：屏幕中心(120,104)，贴图 44x48 → 面板内左上 (98, 82) */
+    g_award_cup = lv_img_create(g_award);
+    lv_img_set_src(g_award_cup, &award_trophy);
+    lv_obj_set_pos(g_award_cup, 98, 82);
+    g_award_rank = make_label(g_award, "正式钓手", 74, 128, lv_color_make(255, 224, 140));
+    use_cjk(g_award_rank);
+    g_award_sub = make_label(g_award, "从 见习钓手 晋级", 56, 156, lv_color_make(108, 190, 174));
+    use_cjk12(g_award_sub);
+    g_award_pts = make_label(g_award, "+0", 66, 172, lv_color_make(255, 224, 140));
+    g_award_stats = make_label(g_award, "鱼种 0 · 用时 0:00 · 评级 A", 34, 232, lv_color_make(147, 167, 189));
+    use_cjk12(g_award_stats);
+
     /* ---------- 菜单：概念图 screen_menu_after() 五条规范复刻 ----------
      * ①深色硬边底 ②6 行 bevel 卡片（上/左亮、下/右暗）③选中态=整行浅底
      * +左侧 3px 红竖条 ④标题/副标题 ⑤每行右侧灰色说明（真实游戏状态）。
@@ -782,22 +868,24 @@ static void build_ui(void) {
     /* 6 行 bevel 卡片：面板内 y = 46 + i*38，行高34；末行底 270 < 面板高274，
      * 底部提示条从屏幕 295（面板 273）起，不压。逐条展开给检查器还原坐标。
      * make_panel 提供上/左亮边，下/右暗边用 1px 色块叠（匿名，不进检查器）。 */
-    g_menu_cards[0] = make_panel(g_menu, 10, 46, 220, 34, lv_color_make(16, 32, 54));
-    g_menu_cards[1] = make_panel(g_menu, 10, 84, 220, 34, lv_color_make(16, 32, 54));
-    g_menu_cards[2] = make_panel(g_menu, 10, 122, 220, 34, lv_color_make(16, 32, 54));
-    g_menu_cards[3] = make_panel(g_menu, 10, 160, 220, 34, lv_color_make(16, 32, 54));
-    g_menu_cards[4] = make_panel(g_menu, 10, 198, 220, 34, lv_color_make(16, 32, 54));
-    g_menu_cards[5] = make_panel(g_menu, 10, 236, 220, 34, lv_color_make(16, 32, 54));
-    for (int i = 0; i < 6; ++i) {
-        make_box(g_menu_cards[i], 1, 33, 218, 1, lv_color_make(27, 46, 66));  /* 下暗边 */
-        make_box(g_menu_cards[i], 219, 1, 1, 32, lv_color_make(27, 46, 66));  /* 右暗边 */
+    /* 7 行压紧：面板内 y = 44 + i*33，行高31；末行底 44+6*33+31=273 < 面板高274。 */
+    g_menu_cards[0] = make_panel(g_menu, 10, 44, 220, 31, lv_color_make(16, 32, 54));
+    g_menu_cards[1] = make_panel(g_menu, 10, 77, 220, 31, lv_color_make(16, 32, 54));
+    g_menu_cards[2] = make_panel(g_menu, 10, 110, 220, 31, lv_color_make(16, 32, 54));
+    g_menu_cards[3] = make_panel(g_menu, 10, 143, 220, 31, lv_color_make(16, 32, 54));
+    g_menu_cards[4] = make_panel(g_menu, 10, 176, 220, 31, lv_color_make(16, 32, 54));
+    g_menu_cards[5] = make_panel(g_menu, 10, 209, 220, 31, lv_color_make(16, 32, 54));
+    g_menu_cards[6] = make_panel(g_menu, 10, 242, 220, 31, lv_color_make(16, 32, 54));
+    for (int i = 0; i < 7; ++i) {
+        make_box(g_menu_cards[i], 1, 30, 218, 1, lv_color_make(27, 46, 66));  /* 下暗边 */
+        make_box(g_menu_cards[i], 219, 1, 1, 29, lv_color_make(27, 46, 66));  /* 右暗边 */
     }
 
     /* 选中态：只留左侧 3px 红竖条；整行浅底改为切换卡片自身底色（见 refresh_menu）。
      * 之前用一块 g_menu 级的覆盖色块，与文字的父级不同、创建在卡片之后，
      * 结果盖住选中行整行文字 —— 真机两张图证实。现改为卡片自己变色，永不压字。
      * 只在 g_menu_idx 变化时动，周期刷新不碰重绘 API。 */
-    g_menu_selbar = make_box(g_menu, 10, 46, 3, 34, lv_color_make(198, 76, 104));
+    g_menu_selbar = make_box(g_menu, 10, 44, 3, 31, lv_color_make(198, 76, 104));
 
     /* 每行 key（固定）+ value（动态真实状态），相对卡片内坐标。
      * 概念图 key(20,y+9) value(82,y+10) 屏幕坐标 → 卡片内 x=10 / x=72。 */
@@ -806,22 +894,24 @@ static void build_ui(void) {
     lv_obj_t *menu_key2 = make_label(g_menu_cards[2], "饵料", 10, 9, lv_color_make(206, 220, 234));
     lv_obj_t *menu_key3 = make_label(g_menu_cards[3], "钓点", 10, 9, lv_color_make(206, 220, 234));
     lv_obj_t *menu_key4 = make_label(g_menu_cards[4], "图鉴", 10, 9, lv_color_make(206, 220, 234));
-    lv_obj_t *menu_key5 = make_label(g_menu_cards[5], "声音", 10, 9, lv_color_make(206, 220, 234));
+    lv_obj_t *menu_key5 = make_label(g_menu_cards[5], "声音", 10, 8, lv_color_make(206, 220, 234));
+    lv_obj_t *menu_key6 = make_label(g_menu_cards[6], "赛事", 10, 8, lv_color_make(238, 190, 96));
     g_menu_keys[0] = menu_key0; g_menu_keys[1] = menu_key1;
     g_menu_keys[2] = menu_key2; g_menu_keys[3] = menu_key3;
-    g_menu_keys[4] = menu_key4; g_menu_keys[5] = menu_key5;
-    for (int i = 0; i < 6; ++i) use_cjk12(g_menu_keys[i]);
+    g_menu_keys[4] = menu_key4; g_menu_keys[5] = menu_key5; g_menu_keys[6] = menu_key6;
+    for (int i = 0; i < 7; ++i) use_cjk12(g_menu_keys[i]);
 
     lv_obj_t *menu_row0 = make_label(g_menu_cards[0], "", 72, 10, lv_color_make(140, 164, 190));
     lv_obj_t *menu_row1 = make_label(g_menu_cards[1], "", 72, 10, lv_color_make(140, 164, 190));
     lv_obj_t *menu_row2 = make_label(g_menu_cards[2], "", 72, 10, lv_color_make(140, 164, 190));
     lv_obj_t *menu_row3 = make_label(g_menu_cards[3], "", 72, 10, lv_color_make(140, 164, 190));
     lv_obj_t *menu_row4 = make_label(g_menu_cards[4], "", 72, 10, lv_color_make(140, 164, 190));
-    lv_obj_t *menu_row5 = make_label(g_menu_cards[5], "", 72, 10, lv_color_make(140, 164, 190));
+    lv_obj_t *menu_row5 = make_label(g_menu_cards[5], "", 72, 9, lv_color_make(140, 164, 190));
+    lv_obj_t *menu_row6 = make_label(g_menu_cards[6], "", 72, 9, lv_color_make(140, 164, 190));
     g_menu_rows[0] = menu_row0; g_menu_rows[1] = menu_row1;
     g_menu_rows[2] = menu_row2; g_menu_rows[3] = menu_row3;
-    g_menu_rows[4] = menu_row4; g_menu_rows[5] = menu_row5;
-    for (int i = 0; i < 6; ++i) use_cjk12(g_menu_rows[i]);
+    g_menu_rows[4] = menu_row4; g_menu_rows[5] = menu_row5; g_menu_rows[6] = menu_row6;
+    for (int i = 0; i < 7; ++i) use_cjk12(g_menu_rows[i]);
 
     /* ---------- 图鉴 ---------- */
     g_codex = lv_obj_create(scr);
@@ -1022,6 +1112,7 @@ static void show_only(int which) {
     lv_obj_add_flag(g_spot_pick, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(g_sub_pick,  LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(g_cdx_list,  LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(g_award,     LV_OBJ_FLAG_HIDDEN);
     if (which == 0) lv_obj_clear_flag(g_scene,     LV_OBJ_FLAG_HIDDEN);
     if (which == 1) lv_obj_clear_flag(g_reel,      LV_OBJ_FLAG_HIDDEN);
     if (which == 2) lv_obj_clear_flag(g_result,    LV_OBJ_FLAG_HIDDEN);
@@ -1030,6 +1121,7 @@ static void show_only(int which) {
     if (which == 5) lv_obj_clear_flag(g_spot_pick, LV_OBJ_FLAG_HIDDEN);
     if (which == 6) lv_obj_clear_flag(g_sub_pick,  LV_OBJ_FLAG_HIDDEN);
     if (which == 7) lv_obj_clear_flag(g_cdx_list,  LV_OBJ_FLAG_HIDDEN);
+    if (which == 8) lv_obj_clear_flag(g_award,      LV_OBJ_FLAG_HIDDEN);
 
     const char *hint = NULL;
     switch (which) {
@@ -1038,6 +1130,7 @@ static void show_only(int which) {
         case 5: hint = "上下选钓场 · OK进标点"; break;
         case 6: hint = "左右选标点 · OK下竿"; break;
         case 7: hint = "上下翻·OK详情·长按返回"; break;
+        case 8: hint = "OK 继续 · 长按返回"; break;
         default: break;   /* 场景/结算/菜单的提示随状态或选中项变化，仍留在各自 refresh（已带缓存） */
     }
     if (hint) set_text_cached(g_lbl_hint, hint);
@@ -1452,6 +1545,38 @@ static void refresh_reel(const fishing_status_t *st) {
  * key：>=0 = 鱼种，-1 = 跑鱼的默认剪影。 */
 static int s_res_img = -99;
 
+/* 赛事证书页刷新：只在进入时算一次，靠值缓存避免周期重绘。
+ * 段位口径：本场得分 >= 门槛则晋级一档（最多到大师），否则保级。 */
+static int s_award_shown = -1;   /* 上次画的场次序号，-1=未画；同一场不重算重绘 */
+static void refresh_award(void) {
+    if (s_award_shown == s_tn.end_ms) return;   /* 同一场证书：一次画完不再碰 LVGL */
+    s_award_shown = s_tn.end_ms;
+    int old_rank = s_tn_rank;
+    if (s_tn.score >= 300)      s_tn_rank = 3;      /* 大师 */
+    else if (s_tn.score >= 180) s_tn_rank = 2;      /* 资深 */
+    else if (s_tn.score >= 80)  s_tn_rank = 1;      /* 正式 */
+    if (s_tn_rank > old_rank) nvs_save_tourney();   /* 晋级才写盘 */
+    if (s_tn.score > s_tn_best) { s_tn_best = s_tn.score; nvs_save_tourney(); }
+
+    char buf[96];
+    /* 段位大字 / 副标 / 积分 / 数据行：直接 set_text（进入证书页只走一次） */
+    lv_label_set_text(g_award_rank, TN_RANKS[s_tn_rank]);
+    if (s_tn_rank > old_rank) {
+        snprintf(buf, sizeof(buf), "从 %s 晋级", TN_RANKS[old_rank]);
+    } else {
+        snprintf(buf, sizeof(buf), "保级 · %s", TN_RANKS[s_tn_rank]);
+    }
+    lv_label_set_text(g_award_sub, buf);
+    snprintf(buf, sizeof(buf), "+%d", s_tn.score);
+    lv_label_set_text(g_award_pts, buf);
+    int used = TOURNEY_DURATION_MS / 1000;   /* 赛事打满全程：用时 3:00 */
+    int species = 0; for (int i = 0; i < FISH_SPECIES_COUNT; ++i) if (s_tn.species_bits & (1u << i)) species++;
+    const char *grade = s_tn.score >= 180 ? "S" : (s_tn.score >= 80 ? "A" : "B");
+    snprintf(buf, sizeof(buf), "鱼种 %d · 用时 %d:%02d · 评级 %s",
+             species, used / 60, used % 60, grade);
+    lv_label_set_text(g_award_stats, buf);
+}
+
 static void refresh_result(const fishing_status_t *st) {
     const catch_result_t *res = fishing_last_catch();
     char buf[192];
@@ -1478,7 +1603,7 @@ static void refresh_result(const fishing_status_t *st) {
 static void refresh_menu(const fishing_status_t *st) {
     char buf[96];
     /* 概念图分列：key 由静态 label 显示，这里只刷右侧 value（真实状态） */
-    for (int i = 0; i < 6; ++i) {
+    for (int i = 0; i < 7; ++i) {
         const char *txt = "";
         switch (i) {
             case 0: txt = ""; break;   /* 「开始钓鱼」整行是标题，右侧留空 */
@@ -1487,6 +1612,7 @@ static void refresh_menu(const fishing_status_t *st) {
             case 3: txt = fishing_spot_name(st->spot); break;
             case 4: snprintf(buf, sizeof(buf), "%d/%d", st->codex_total, FISH_SPECIES_COUNT); txt = buf; break;
             case 5: txt = fishing_audio_is_muted() ? "关" : "开"; break;
+            case 6: txt = TN_RANKS[s_tn_rank]; break;   /* 赛事行显示当前段位 */
             default: break;
         }
         set_text_cached(g_menu_rows[i], txt);
@@ -1494,12 +1620,12 @@ static void refresh_menu(const fishing_status_t *st) {
     /* 选中态：切换卡片自身底色 + 移动左红竖条；只在 idx 真正变化时动。
      * 旧实现用 g_menu 级覆盖色块，与文字父级不同、建在卡片之后盖住了字 -> 真机选中行空白。 */
     if (g_menu_sel_last != g_menu_idx) {
-        if (g_menu_sel_last >= 0 && g_menu_sel_last < 6) {
+        if (g_menu_sel_last >= 0 && g_menu_sel_last < 7) {
             lv_obj_set_style_bg_color(g_menu_cards[g_menu_sel_last], lv_color_make(16, 32, 54), 0);
         }
         g_menu_sel_last = g_menu_idx;
         lv_obj_set_style_bg_color(g_menu_cards[g_menu_idx], lv_color_make(24, 46, 74), 0);
-        int sy = 46 + g_menu_idx * 38;
+        int sy = 44 + g_menu_idx * 33;
         lv_obj_set_pos(g_menu_selbar, 10, sy);
     }
 
@@ -1811,6 +1937,10 @@ static void refresh_ui(void) {
     fishing_status_t st;
     fishing_get_status(&st);
     hud_batt_refresh();                    /* 顶栏电量：所有页面都刷新 */
+    if (s_tn.on && s_tn.remain_ms <= 0) {  /* 赛事时间到：证书页优先 */
+        show_only(8); refresh_award();
+        return;
+    }
     switch (st.state) {
         case STATE_MENU:                       show_only(3); refresh_menu(&st);        break;
         case STATE_CODEX:
@@ -1899,6 +2029,17 @@ static void handle_btn(bsp_btn_t btn, bsp_btn_ev_t ev) {
      * —— 菜单一闪即关还顺手抛竿（模拟器实测复现过）。
      * 必须放在所有状态分支之前，否则菜单/图鉴会先把它吃掉。 */
     if (ev == BSP_BTN_CLICK && btn == BSP_BTN_OK && fishing_hold_take_stale_click()) {
+        return;
+    }
+
+    /* ---- 赛事证书页：时间到后只认 OK继续 / 长按返回，不把按键漏给底层状态 ----
+     * 证书页是 UI 外壳覆盖在底层状态之上；若不拦截，OK 单击会漏给底层的
+     * CATCH/IDLE 分支（抛竿/结算返回），画面虽仍是证书页但底层已乱。 */
+    if (s_tn.on && s_tn.remain_ms <= 0) {
+        if (ev == BSP_BTN_CLICK && btn == BSP_BTN_OK) {
+            s_tn.on = false; s_award_shown = -1;
+            fishing_audio_play(SFX_CLICK);
+        }
         return;
     }
 
@@ -1993,8 +2134,8 @@ static void handle_btn(bsp_btn_t btn, bsp_btn_ev_t ev) {
     /* ---- 菜单 ---- */
     if (st.state == STATE_MENU) {
         if (ev != BSP_BTN_CLICK) return;
-        if (btn == BSP_BTN_UP)   { if (g_menu_edit) menu_change_value(-1); else g_menu_idx = (g_menu_idx + 5) % 6; }
-        else if (btn == BSP_BTN_DOWN) { if (g_menu_edit) menu_change_value(1); else g_menu_idx = (g_menu_idx + 1) % 6; }
+        if (btn == BSP_BTN_UP)   { if (g_menu_edit) menu_change_value(-1); else g_menu_idx = (g_menu_idx + 6) % 7; }
+        else if (btn == BSP_BTN_DOWN) { if (g_menu_edit) menu_change_value(1); else g_menu_idx = (g_menu_idx + 1) % 7; }
         else if (btn == BSP_BTN_OK) {
             if (g_menu_idx == 0) {
                 fishing_exit_menu();
@@ -2005,6 +2146,13 @@ static void handle_btn(bsp_btn_t btn, bsp_btn_ev_t ev) {
                 fishing_open_spot_select();
             } else if (g_menu_idx == 4) {
                 fishing_open_codex_list();
+            } else if (g_menu_idx == 6) {
+                /* 赛事：开工！复位本场计分、倒计时，然后照常抛竿进钓鱼流程。 */
+                s_tn.on = true; s_tn.remain_ms = TOURNEY_DURATION_MS;
+                s_tn.score = 0; s_tn.catches = 0; s_tn.species_bits = 0;
+                s_award_shown = -1;
+                fishing_exit_menu();
+                fishing_cast();
             } else if (g_menu_idx == 5) {
                 /* 声音：只有开/关两态，单击直接切、立刻存 —— 不进"编辑态"，
                  * 也就没有"进编辑再按上下"这一层多余操作。切换后紧跟的那声
@@ -2082,6 +2230,12 @@ static void handle_long_press(void) {
             fishing_audio_play(SFX_CLICK);
             break;
         default:
+            /* 赛事证书页：长按退出赛事回待机；赛事进行中长按也退出赛事。 */
+            if (s_tn.on) {
+                s_tn.on = false; s_tn.remain_ms = 0;
+                s_award_shown = -1;
+                fishing_audio_play(SFX_CLICK);
+            }
             break;                     /* 收线 / 结算：长按另有含义或不参与 */
     }
 }
@@ -2137,8 +2291,24 @@ static void game_task(void *arg) {
         fishing_event_t evt = fishing_tick(now);
         if (evt == EVT_BITE_START)        fishing_audio_play(SFX_BITE);
         else if (evt == EVT_BITE_TIMEOUT) fishing_audio_play(SFX_MISS);
-        else if (evt == EVT_CATCH)        { fishing_audio_play(SFX_CATCH); nvs_save_now(); }
+        else if (evt == EVT_CATCH) {
+            fishing_audio_play(SFX_CATCH); nvs_save_now();
+            if (s_tn.on) {  /* 赛事累计：用逻辑层已算好的 res->score，不改任何计分公式 */
+                const catch_result_t *r = fishing_last_catch();
+                if (r && r->species >= 0) {
+                    s_tn.score += r->score;
+                    s_tn.catches++;
+                    if (r->species < 32) s_tn.species_bits |= (1u << r->species);
+                }
+            }
+        }
         else if (evt == EVT_ESCAPE)       fishing_audio_play(SFX_MISS);
+
+        /* 赛事倒计时：只在真正钓鱼场景里走，证书页/菜单暂停。 */
+        if (s_tn.on && s_tn.remain_ms > 0) {
+            s_tn.remain_ms -= (reeling ? LOOP_REELING_MS : LOOP_IDLE_MS);
+            if (s_tn.remain_ms <= 0) { s_tn.remain_ms = 0; s_tn.end_ms = now; }
+        }
 
         /* 电量节流 */
         if (now - g_last_batt_ms > 500) { g_batt_soc = bsp_battery_soc(); g_last_batt_ms = now; }
@@ -2168,6 +2338,7 @@ void fishing_app_start(void) {
     s_btn_q = xQueueCreate(16, sizeof(btn_ev_t));
 
     fishing_init(now_ms());
+    nvs_load_tourney();
     nvs_load_save();                 /* 内含版本校验/迁移，失败就当新号 */
     fishing_audio_init();
     nvs_load_sound();                /* 声音开关（独立 NVS key，默认开） */
