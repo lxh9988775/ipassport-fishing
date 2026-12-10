@@ -560,7 +560,9 @@ static void build_ui(void) {
     (void)hud;
 
     g_lbl_score = make_label(scr, "得分 0", 17, 4, lv_color_white());
-    g_lbl_high  = make_label(scr, "最高 0", 96, 4, lv_color_white());
+    /* 顶栏中间项：平时显示金币余额（卖鱼进账/牧场门票/竿升级都花它）。
+     * 赛事/牧场进行中由 refresh_ui 末尾改写为倒计时，结束后自动恢复金币。 */
+    g_lbl_high  = make_label(scr, "金币 0", 96, 4, lv_color_white());
 
     /* 电池：壳 + 内部电量条 + 正极凸点。
      * 不用 LV_SYMBOL_BATTERY_* —— 本应用把文字字体换成了 fishing_cjk_16（.fallback
@@ -1419,8 +1421,8 @@ static void refresh_scene(const fishing_status_t *st) {
     char buf[160];
     snprintf(buf, sizeof(buf), "得分 %d", st->score);
     set_text_cached(g_lbl_score, buf);
-    snprintf(buf, sizeof(buf), "最高 %d", st->high_score);
-    set_text_cached(g_lbl_high, buf);
+    /* 「最高」永远是摆设（得分只增不减），此处不再刷 g_lbl_high。
+     * 金币余额统一在 refresh_ui 末尾刷新，赛事/牧场倒计时再覆盖它。 */
 
     lv_obj_add_flag(g_fish_scene, LV_OBJ_FLAG_HIDDEN);
     int bob_y = FLOAT_Y;
@@ -1857,15 +1859,15 @@ static void refresh_spot_pick(void) {
         "晨晴 · 白条成群", "昏雨 · 鳜鱼藏石缝", "夜晴 · 金枪旗鱼",
         "黄昏 · 鲈鱼洄游", "夜晴 · 灯光诱鱼",
     };
-    /* v6 设定2 第6行：海洋牧场。动态显示积分余额/门槛，只出深海海鱼。 */
+    /* v6 设定2 第6行：海洋牧场。动态显示金币余额/门槛，只出深海海鱼。 */
     {
         int cr = fishing_get_credits();
         if (fishing_ranch_active()) set_text_cached(g_spot_names[5], "海洋牧场·在场");
         else                        set_text_cached(g_spot_names[5], "海洋牧场");
-        /* 积分余额并入副标（x=48 起，"积分 8888/800 · 仅海鱼" 宽129 → 到177 < 196的"新"标）。
-         * hooks[5] 置空：原 x=176 放"积分 %d / %d"宽90会出屏(266>240)。 */
+        /* 金币余额并入副标（x=48 起，"金币 8888/800 · 仅海鱼" 宽129 → 到177 < 196的"新"标）。
+         * hooks[5] 置空：原 x=176 放"金币 %d / %d"宽90会出屏(266>240)。 */
         set_text_cached(g_spot_hooks[5], "");
-        snprintf(buf, sizeof(buf), "积分 %d/%d · 仅海鱼", cr, RANCH_TICKET_COST);
+        snprintf(buf, sizeof(buf), "金币 %d/%d · 仅海鱼", cr, RANCH_TICKET_COST);
         set_text_cached(g_spot_subs[5], buf);
         lv_obj_set_style_img_opa(g_spot_thumbs[5], cr >= RANCH_TICKET_COST ? 255 : 120, 0);
         lv_obj_set_style_text_color(g_spot_names[5], cr >= RANCH_TICKET_COST ? GOLD_C : lv_color_make(120, 132, 148), 0);
@@ -2027,6 +2029,20 @@ static void refresh_ui(void) {
         case STATE_CATCH:
         case STATE_ESCAPE:                     show_only(2); refresh_result(&st);      break;
         default:                               show_only(0); refresh_scene(&st);       break;
+    }
+    /* 顶栏中间项：金币余额常驻（卖鱼进账 / 牧场门票 / 竿升级都用它）。
+     * 每帧读余额但 set_text_cached 只在变化时写，符合防卡顿铁律；
+     * 下面赛事/牧场倒计时会覆盖此项，结束后不再覆盖即自动恢复金币。 */
+    {
+        /* 顶栏 x=96 起、电池在 x=176：4 位数终点 169 安全，5 位数会压电池。
+         * 过万用 k 缩写（如 12.3k），保证任何余额都不压右侧控件。 */
+        char cbuf[24];
+        int cr = fishing_get_credits();
+        if (cr >= 10000)
+            snprintf(cbuf, sizeof(cbuf), "金币 %dk", cr / 1000);
+        else
+            snprintf(cbuf, sizeof(cbuf), "金币 %d", cr);
+        set_text_cached(g_lbl_high, cbuf);
     }
     /* 赛事进行中：顶栏中间项改为倒计时 mm:ss（原来是"最高 xxx"）。
      * 只在秒数变化时 set_text（缓存比对），不每帧重绘，符合防卡顿铁律。 */

@@ -318,7 +318,7 @@ static fishing_mode_t g_mode = MODE_SINGLE;
 
 /* ===== v6 设定2/3/4 状态 =====
  * 全部默认 0/false —— 老玩家、老存档、未用新 API 的测试完全等价旧行为。 */
-static int  g_credits       = 0;    /* 积分余额 */
+static int  g_credits       = 0;    /* 金币余额（卖鱼所得） */
 static bool g_ranch_on      = false;/* 海洋牧场在场 */
 static int  g_ranch_end_ms  = 0;    /* 牧场到点（绝对 ms） */
 static int  g_ranch_prev_spot = 0;  /* 进场前钓场，退出恢复（不存盘，临时覆盖） */
@@ -828,7 +828,7 @@ static void commit_catch(void) {
     sc = sc * (int)r->mult100 / 100;
     sc = sc * (int)s->mult100 / 100;
     sc = sc * size_f / 100;
-    /* v6 设定2海洋牧场：基础得分×2；设定3黄金时刻：全场积分×2。 */
+    /* v6 设定2海洋牧场：基础得分×2；设定3黄金时刻：全场得分×2。 */
     if (g_ranch_on) sc = sc * 2;
     if (g_fx == FX_GOLDEN) sc = sc * 2;
     if (g_cur_perfect) sc = sc * REEL_PERFECT_MULT / 100;

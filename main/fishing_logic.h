@@ -266,7 +266,7 @@ typedef struct {
     int  total_catch;    /* 累计捕获数 */
 
     /* --- v6 设定2/3/4 只读展示 --- */
-    int  credits;        /* 积分余额 */
+    int  credits;        /* 金币余额（卖鱼所得，牧场/竿升级消费） */
     bool ranch_on;       /* 海洋牧场是否在场 */
     int  ranch_left_ms;  /* 牧场剩余 ms（0=不在场） */
     int  fx;             /* 当前事件 fx_event_t */
@@ -391,8 +391,9 @@ void fishing_codex_move(int delta);
 void fishing_codex_toggle_info(void);
 int  fishing_codex_cursor(void);
 
-/* ===================== v6 设定2/3/4：积分 / 牧场 / 事件 / 养成 ===================== */
-/* 积分：上鱼按得分产出；UI 层每次变化后调 fishing_save_serialize 落盘。 */
+/* ===================== v6 设定2/3/4：金币 / 牧场 / 事件 / 养成 ===================== */
+/* 金币钱包：钓上鱼自动卖鱼所得（按鱼种价值算，见 fish_sell_coin）；
+ * 牧场门票、鱼竿升级都从这里扣。UI 层每次变化后调 fishing_save_serialize 落盘。 */
 int  fishing_get_credits(void);
 void fishing_add_credits(int n);
 bool fishing_spend_credits(int n);          /* 余额够才扣并返回 true */
@@ -413,9 +414,9 @@ void fishing_fx_end(void);
 fx_event_t fishing_fx_current(void);
 int  fishing_fx_left_ms(int now_ms);
 
-/* 设定4 鱼竿属性：花积分升级（控制类，不提速）。 */
+/* 设定4 鱼竿属性：花金币升级（控制类，不提速）。 */
 int  fishing_rod_attr_level(int rod, int attr);
-int  fishing_rod_attr_cost(int cur_level);   /* 升到下一级的积分价 */
+int  fishing_rod_attr_cost(int cur_level);   /* 升到下一级的金币价 */
 bool fishing_rod_attr_upgrade(int rod, int attr); /* 扣费并+1，满级/余额不足返回 false */
 
 /* 设定4 大师赛幽灵对手：本地最好成绩（数量+总重），NVS 存。 */
