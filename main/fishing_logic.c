@@ -787,6 +787,34 @@ static int reel_update(int dt_ms) {
     return 0;
 }
 
+/* ===== v6 卖鱼金币：鱼本身值多少钱，与「钓得好不好」的评分彻底分开 =====
+ * 基准价按鱼种 ID 定（27 种，ID 顺序见 SPECIES 表）：
+ *   0-7 静水塘、8-15 急流河、16-23 深海、24-26 入海口。
+ * 越稀有/越大的鱼基准价越高；再按实测体重分档加成。
+ * 注意：这里刻意不读 SPECIES 里任何字段——鱼表初始化值在基线就与结构体
+ * 错位（编译日志的 500→244 warning），读它只会把错值带进金币。用独立 ID 表最稳。
+ * 牧场在场时售价×2（高价值场域），黄金时刻×2（事件溢价）。
+ * 完美钓获只加评分、不加金币：评价归评价， value 归 value。 */
+static const uint16_t FISH_COIN_BASE[FISH_SPECIES_COUNT] = {
+    /* 静水塘 0-7 */  2, 3, 4, 8, 6, 12, 10, 16,
+    /* 急流河 8-15 */ 3, 4, 8, 10, 12, 14, 12, 30,
+    /* 深海   16-23 */ 5, 8, 12, 10, 18, 40, 60, 50,
+    /* 入海口 24-26 */ 6, 10, 14,
+};
+
+static int fish_sell_coin(int species, int wgt_g) {
+    if (species < 0 || species >= FISH_SPECIES_COUNT) return 0;
+    int coin = (int)FISH_COIN_BASE[species];
+    /* 体重档位：越重卖得越贵（用绝对克数，不碰鱼表的错位字段） */
+    if      (wgt_g >= 20000) coin = coin * 3;
+    else if (wgt_g >= 5000)  coin = coin * 2;
+    else if (wgt_g >= 1000)  coin = coin * 3 / 2;
+    if (g_ranch_on)   coin *= 2;
+    if (g_fx == FX_GOLDEN) coin *= 2;
+    if (coin < 1) coin = 1;
+    return coin;
+}
+
 static void commit_catch(void) {
     fish_species_t *f = (fish_species_t *)&SPECIES[g_cur_species];
     const rod_cfg_t *r = &RODS[g_rod];
@@ -825,13 +853,16 @@ static void commit_catch(void) {
 
     g_score += sc;
     if (g_score > g_high_score) g_high_score = g_score;
-    /* v6 积分产出：按本次得分的 1/10 产积分（100 分=10 积分），至少 1。 */
-    g_credits += (sc / 10 > 0) ? (sc / 10) : 1;
+    /* v6 卖鱼：钓上来自动卖。金币=鱼本身的价值（鱼种+体重+场域），
+     * 与评分 sc 完全分开——不再按「得分÷10」折算。 */
+    int coin = fish_sell_coin(g_cur_species, (int)g_cur_wgt_g);
+    g_credits += coin;
 
     g_last_catch.species    = g_cur_species;
     g_last_catch.len_mm     = g_cur_len_mm;
     g_last_catch.wgt_g      = g_cur_wgt_g;
     g_last_catch.score      = sc;
+    g_last_catch.coin       = coin;
     g_last_catch.perfect    = g_cur_perfect;
     g_last_catch.new_record = record;
     g_last_catch.first_catch= first;

@@ -1642,8 +1642,9 @@ static void refresh_result(const fishing_status_t *st) {
         set_img_by_key(g_res_img, &s_res_img, res->species, FISH_IMG[res->species]);
         snprintf(buf, sizeof(buf), "%s  %s", f->name, fishing_rarity_name((rarity_t)f->rarity));
         set_text_cached(g_res_name, buf);
-        snprintf(buf, sizeof(buf), "%d.%d 厘米 · %d 克\n本次 +%d 分%s",
-                 res->len_mm / 10, res->len_mm % 10, res->wgt_g, res->score,
+        /* 评分与金币分两行：评分=钓得好不好，金币=这条鱼卖多少钱。 */
+        snprintf(buf, sizeof(buf), "%d.%d 厘米 · %d 克\n评分 +%d 分\n卖鱼 +%d 金币%s",
+                 res->len_mm / 10, res->len_mm % 10, res->wgt_g, res->score, res->coin,
                  res->perfect ? "\n完美钓获！" : "");
         set_text_cached(g_res_info, buf);
         set_text_cached(g_lbl_hint, res->first_catch ? "新收录！加入图鉴" : "已放入图鉴");

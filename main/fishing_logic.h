@@ -230,7 +230,8 @@ typedef struct {
     int  species;     /* 鱼种索引 */
     int  len_mm;      /* 本次实测体长 */
     int  wgt_g;       /* 本次实测体重 */
-    int  score;       /* 本次实得分（已乘全部倍率） */
+    int  score;       /* 本次评分：钓得好不好（技术分，与金币无关） */
+    int  coin;        /* 本次卖鱼所得金币：这条鱼值多少钱（钓上来自动卖） */
     bool perfect;     /* 全程未脱区 */
     bool new_record;  /* 是否刷新图鉴记录（更大个体） */
     bool first_catch; /* 是否首次捕获（解锁图鉴条目） */
