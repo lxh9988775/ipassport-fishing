@@ -36,7 +36,10 @@ SCR_W, SCR_H = 240, 320
 # 运行期互斥的面板（来源：show_only() 的 which 编号）
 PANELS = {"g_scene": 0, "g_reel": 1, "g_result": 2, "g_menu": 3, "g_codex": 4,
           "g_spot_pick": 5, "g_sub_pick": 6, "g_cdx_list": 7,
-          "g_award": 8, "g_tn_start": 9}   # 赛事证书(8)/准备页(9)：show_only 与其余面板运行期互斥
+          "g_award": 8, "g_tn_start": 9, "g_rod_attr": 10}
+# v6 设定3 事件横幅：窄条浮层，运行期在场景/收线/结算页顶部临时显示，
+# 设计上就叠在这些页面之上，因此不参与"面板互斥"的压盖判定，但仍单独查出屏。
+FLOATING = {"g_fx_banner", "g_fx_banner_txt"}
 # 铺满整屏的层：四角被圆角涂黑是设计的一部分（遮的是背景边缘，不是内容）
 # g_tint 是氛围染色层，同样铺满整屏、同样只判出屏不参与压盖关系。
 FULL_BLEED = set(PANELS) | {"g_bg", "hud", "g_tint", "hint_bar"}
@@ -72,6 +75,18 @@ SUBST = {
     "鱼种 %d · 用时 %d:%02d · 评级 %s": "鱼种 27 · 用时 3:00 · 评级 S",
     "从 %s 晋级": "从 见习钓手 晋级",
     "保级 · %s": "保级 · 钓鱼大师",
+    # v6 设定3/4 新增文案
+    "竿：%s": "竿：路亚竿",
+    "金币 %d": "金币 8888",
+    "金币 %dk": "金币 888k",
+    "%s  %s  MAX": "稳甜区  冲刺更稳  MAX",
+    "%s  %s  [%s] %d金": "稳甜区  冲刺更稳  [#####] 1000金",
+    "你 %d条/%dkg vs 幽灵 %d条/%dkg": "你 88条/99kg vs 幽灵 88条/99kg",
+    "+%d 分": "+8888 分",
+    "本地纪录 · 数量优先总重次之": "本地纪录 · 数量优先总重次之",
+    "! %s 即将出现": "! 寒潮来袭 即将出现",
+    "%s 结束": "黄金时刻 结束",
+    "%s %02d:%02d": "黄金时刻 99:99",
     # 图鉴底部两行（收集进度 + 里程碑），以及左上角环境标签
     "收录 %d/%d（%d%%）  钓获 %d": "收录 24/24（100%）  钓获 8888",
     "集齐 %d 种 · %s": "集齐 24 种 · 竿影大成",
@@ -121,9 +136,9 @@ ALLOW_OVERLAP = {
     frozenset(("g_menu_selbar", "menu_row6")),
     # 概念图 bevel 卡片：选中态=切换卡片自身底色 + 左侧红竖条（g_menu 级窄条，不与文字同级）。
     # 旧的 g_menu 级整行覆盖色块已删除（会盖住选中行文字，真机两图证实），故不再列入白名单。
-    *[frozenset(("g_menu_selbar", "menu_card%d" % i)) for i in range(7)],
-    *[frozenset(("g_menu_selbar", "menu_key%d" % i)) for i in range(7)],
-    *[frozenset(("g_menu_selbar", "menu_row%d" % i)) for i in range(7)],
+    *[frozenset(("g_menu_selbar", "menu_card%d" % i)) for i in range(9)],
+    *[frozenset(("g_menu_selbar", "menu_key%d" % i)) for i in range(9)],
+    *[frozenset(("g_menu_selbar", "menu_row%d" % i)) for i in range(9)],
     frozenset(("g_zone", "g_fishmark")),      # 鱼在捕捉区内是玩法本身
     frozenset(("prg_bg", "g_prg_fill")),
     frozenset(("g_batt_body", "g_batt_fill")),
@@ -609,10 +624,14 @@ def check_menu_selection_no_overlay() -> list:
 
     n_key = len(re.findall(r'make_label\(\s*g_menu_cards\[\d+\]\s*,\s*"', src))
     n_val = len(re.findall(r'make_label\(\s*g_menu_cards\[\d+\]\s*,\s*""', src))
-    if n_key < 6:
-        problems.append("[菜单文字父级] 挂在 g_menu_cards[N] 上的 key 文案只有 %d 行（应 6）" % n_key)
-    if n_val < 6:
-        problems.append("[菜单文字父级] 挂在 g_menu_cards[N] 上的 value label 只有 %d 行（应 6）" % n_val)
+    if n_key < 9:
+        problems.append("[菜单文字父级] 挂在 g_menu_cards[N] 上的 key 文案只有 %d 行（应 9：含设定4两行）" % n_key)
+    if n_val < 9:
+        problems.append("[菜单文字父级] 挂在 g_menu_cards[N] 上的 value label 只有 %d 行（应 9）" % n_val)
+    # v6 菜单 9 行卡片必须逐行列全（检查器靠字面量坐标还原），不允许改回循环创建
+    n_cards = len(re.findall(r'g_menu_cards\[\d+\]\s*=\s*make_panel\(\s*g_menu\s*,', src))
+    if n_cards < 9:
+        problems.append("[菜单行数] g_menu_cards 字面量 make_panel 只有 %d 行（应 9）" % n_cards)
     return problems
 
 
@@ -773,6 +792,10 @@ def main() -> int:
         groups.setdefault(group_of(name), []).append(name)
 
     def one_pair(a, b, tag):
+        # v6 设定3 事件横幅是临时浮层，设计上就叠在场景/收线/结算页之上，
+        # 它的 x/y/宽高仍由上面的出屏+圆角检查单独守住，这里豁免压盖判定。
+        if a in FLOATING or b in FLOATING:
+            return
         if frozenset((a, b)) in ALLOW_OVERLAP:
             return
         # 选中条刻意压在行卡片左侧；底部提示条刻意压在最后一行卡片下沿
