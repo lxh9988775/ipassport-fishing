@@ -2272,12 +2272,27 @@ static void refresh_codex_list(void) {
     set_text_cached(g_lbl_hint, buf);
 }
 
+/* 顶栏中间项金币余额：卖鱼进账 / 牧场门票 / 竿升级都花它。
+ * 每帧读余额但 set_text_cached 只在变化时写，符合防卡顿铁律。
+ * 过万用 k 缩写（如 12.3k），保证任何余额都不压右侧电池。
+ * 独立成函数：属性页提前 return 前也要刷，否则升级扣了钱顶栏不跟着变。 */
+static void hud_credits_refresh(void) {
+    char cbuf[24];
+    int cr = fishing_get_credits();
+    if (cr >= 10000)
+        snprintf(cbuf, sizeof(cbuf), "金币 %dk", cr / 1000);
+    else
+        snprintf(cbuf, sizeof(cbuf), "金币 %d", cr);
+    set_text_cached(g_lbl_high, cbuf);
+}
+
 static void refresh_ui(void) {
     fishing_status_t st;
     fishing_get_status(&st);
     hud_batt_refresh();                    /* 顶栏电量：所有页面都刷新 */
     if (s_rod_attr_open) {                 /* v6 设定4：鱼竿属性升级页 */
         show_only(10); refresh_rod_attr();
+        hud_credits_refresh();             /* 升级扣金币后顶栏立即跟着变 */
         return;
     }
     if (s_ranch_pick) {                    /* 牧场档位选择：上下选 300/500/800 */
@@ -2315,20 +2330,8 @@ static void refresh_ui(void) {
         case STATE_ESCAPE:                     show_only(2); refresh_result(&st);      break;
         default:                               show_only(0); refresh_scene(&st);       break;
     }
-    /* 顶栏中间项：金币余额常驻（卖鱼进账 / 牧场门票 / 竿升级都用它）。
-     * 每帧读余额但 set_text_cached 只在变化时写，符合防卡顿铁律；
-     * 下面赛事/牧场倒计时会覆盖此项，结束后不再覆盖即自动恢复金币。 */
-    {
-        /* 顶栏 x=96 起、电池在 x=176：4 位数终点 169 安全，5 位数会压电池。
-         * 过万用 k 缩写（如 12.3k），保证任何余额都不压右侧控件。 */
-        char cbuf[24];
-        int cr = fishing_get_credits();
-        if (cr >= 10000)
-            snprintf(cbuf, sizeof(cbuf), "金币 %dk", cr / 1000);
-        else
-            snprintf(cbuf, sizeof(cbuf), "金币 %d", cr);
-        set_text_cached(g_lbl_high, cbuf);
-    }
+    /* 顶栏中间项金币余额（赛事/牧场倒计时会在下面覆盖，结束不再覆盖即恢复）。 */
+    hud_credits_refresh();
     /* 赛事进行中：顶栏中间项改为倒计时 mm:ss（原来是"最高 xxx"）。
      * 只在秒数变化时 set_text（缓存比对），不每帧重绘，符合防卡顿铁律。 */
     if (s_tn.on && s_tn.remain_ms > 0) {
