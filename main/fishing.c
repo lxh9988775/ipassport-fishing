@@ -404,7 +404,7 @@ static const char *const FX_NAME[5] = { "", "山洪泄流", "鱼群洄游", "黄
 #define FX_DONE_MS  2000
 #define FX_DURATION_MS 120000        /* 持续 2 分钟（设定3：2~3分钟） */
 #define FX_CHECK_INTERVAL_MS 60000   /* 每 60 秒一个检查点 */
-#define FX_TRIGGER_PCT 45            /* 每个检查点 45% 概率触发 */
+#define FX_TRIGGER_PCT 0             /* [临时诊断] 0=关闭随机事件触发；确认后改回 45 */
 
 /* 主循环节奏：fx_tick 与主任务共用，必须定义在 fx_tick 之前。
  * 收线期 10ms（100Hz 按键采样），其他状态 20ms 省电。 */
