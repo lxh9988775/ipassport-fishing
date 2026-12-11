@@ -398,6 +398,11 @@ static const char *const FX_NAME[5] = { "", "山洪泄流", "鱼群洄游", "黄
 #define FX_CHECK_INTERVAL_MS 60000   /* 每 60 秒一个检查点 */
 #define FX_TRIGGER_PCT 45            /* 每个检查点 45% 概率触发 */
 
+/* 主循环节奏：fx_tick 与主任务共用，必须定义在 fx_tick 之前。
+ * 收线期 10ms（100Hz 按键采样），其他状态 20ms 省电。 */
+#define LOOP_IDLE_MS     20
+#define LOOP_REELING_MS  10
+
 /* 菜单：5 项玩法设置 + 声音 + 赛事 + 设定4两项（竿属性/大师赛）= 9 行。
  * 声音只有开/关两态，单击直接切，不进编辑态。
  * v6 设定4：行 7=鱼竿属性（进升级页）、行 8=大师赛（进幽灵挑战准备页）。 */
@@ -2722,8 +2727,6 @@ static void fx_refresh_banner(const fishing_status_t *st) {
  * 所以收线期间把周期压到 10ms（100Hz），其他状态没必要快、保持 20ms 省电。
  * 画面单独节流到 20ms：物理可以跑 100Hz，但 240x320 局部重绘翻倍后仍会
  * 拖长循环周期，反过来把采样频率吃回去 —— 手感和流畅度要分开调。 */
-#define LOOP_IDLE_MS     20
-#define LOOP_REELING_MS  10
 #define UI_REFRESH_MS    20
 
 static void game_task(void *arg) {
