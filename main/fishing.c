@@ -365,6 +365,13 @@ static lv_obj_t *g_tn_title = NULL;   /* 大师赛时改文案 */
 static lv_obj_t *g_tn_line1 = NULL;
 static lv_obj_t *g_tn_line2 = NULL;
 
+/* v6 牧场档位选择 / 退场结算：复用 g_tn_start 面板的三种临时状态（互斥）。
+ * s_ranch_pick=选门票档位；s_ranch_show=展示退场结算；两者与 s_tn_starting 不会同时为真。 */
+static bool  s_ranch_pick      = false;
+static int  s_ranch_tier     = 2;    /* 默认选中 800 档 */
+static bool  s_ranch_show     = false;
+static int  s_ranch_seen_seq  = 0;   /* 已展示过的结算 seq，避免重复弹 */
+
 /* v6 设定4：鱼竿属性升级页。UI 外壳标志，不进底层 fishing state machine。
  * s_rod_attr_open=true 时 show_only(10)，底层停在 STATE_MENU。 */
 static lv_obj_t *g_rod_attr = NULL;
@@ -948,10 +955,14 @@ static void build_ui(void) {
     lv_obj_set_width(g_award_rank, 118);
     lv_obj_set_style_text_align(g_award_rank, LV_TEXT_ALIGN_CENTER, 0);
     use_cjk(g_award_rank);
-    g_award_sub = make_label(g_award, "从 见习钓手 晋级", 40, 156, lv_color_make(108, 190, 174));
+    g_award_sub = make_label(g_award, "从 见习钓手 晋级", 30, 156, lv_color_make(108, 190, 174));
+    lv_obj_set_width(g_award_sub, 180);            /* 整带居中：你 X条/X.Xkg */
+    lv_obj_set_style_text_align(g_award_sub, LV_TEXT_ALIGN_CENTER, 0);
     use_cjk12(g_award_sub);
     g_award_pts = make_label(g_award, "+0", 66, 172, lv_color_make(255, 224, 140));
-    g_award_stats = make_label(g_award, "鱼种 0 · 用时 0:00 · 评级 A", 34, 232, lv_color_make(147, 167, 189));
+    g_award_stats = make_label(g_award, "鱼种 0 · 用时 0:00 · 评级 A", 24, 232, lv_color_make(147, 167, 189));
+    lv_obj_set_width(g_award_stats, 200);          /* 整带居中：对手 X条/X.Xkg */
+    lv_obj_set_style_text_align(g_award_stats, LV_TEXT_ALIGN_CENTER, 0);
     use_cjk12(g_award_stats);
 
     /* ---------- 赛事准备页：进赛事先弹，明确提示"比赛开始" ----------
@@ -1028,7 +1039,7 @@ static void build_ui(void) {
     g_ra_selbar = make_box(g_rod_attr, 14, 82, 3, 36, lv_color_make(198, 76, 104));
     {
         make_box(g_rod_attr, 18, 244, 204, 20, lv_color_make(18, 40, 66));  /* 底部提示条 */
-        lv_obj_t *t = make_label(g_rod_attr, "上下选 · OK升级 · 长按返回", 28, 247, lv_color_make(140, 164, 190));
+        lv_obj_t *t = make_label(g_rod_attr, "上下选 · 双击换竿 · OK升级", 28, 247, lv_color_make(140, 164, 190));
         use_cjk12(t);
     }
 
@@ -1052,6 +1063,13 @@ static void build_ui(void) {
     make_box(g_fx_banner, 6, 5, 10, 10, CLR_GOLD);          /* 警示图标外圈 */
     make_box(g_fx_banner, 8, 7, 6, 6, lv_color_make(60, 30, 20)); /* 内底 */
     g_fx_banner_txt = make_label(g_fx_banner, "", 22, 3, lv_color_make(255, 224, 140));
+    /* 残影修复：文字区铺不透明底色，宽度固定到横幅右缘。
+     * 事件文案从"XX 即将出现"变短成"XX 01:44"时，label 重绘整块底色，
+     * 旧字形被覆盖，不会出现两条字叠在一起的残影。 */
+    lv_obj_set_width(g_fx_banner_txt, 168);
+    lv_obj_set_style_bg_color(g_fx_banner_txt, lv_color_make(60, 30, 20), 0);
+    lv_obj_set_style_bg_opa(g_fx_banner_txt, LV_OPA_COVER, 0);
+    lv_obj_set_style_pad_all(g_fx_banner_txt, 0, 0);
     use_cjk12(g_fx_banner_txt);
     lv_obj_add_flag(g_fx_banner, LV_OBJ_FLAG_HIDDEN);
 
@@ -1361,7 +1379,7 @@ static void show_only(int which) {
         case 7: hint = "上下翻·OK详情·长按返回"; break;
         case 8: hint = "OK 继续 · 长按返回"; break;
         case 9: hint = "OK 开钓 · 长按返回菜单"; break;
-        case 10: hint = "上下选·OK升级·长按换竿返回"; break;
+        case 10: hint = "上下选·双击换竿·OK升级"; break;
         default: break;   /* 场景/结算/菜单的提示随状态或选中项变化，仍留在各自 refresh（已带缓存） */
     }
     if (hint) set_text_cached(g_lbl_hint, hint);
@@ -1791,21 +1809,28 @@ static void refresh_award(void) {
     if (s_tn.master) {
         int gh_c = 0, gh_w = 0;
         fishing_ghost_get(&gh_c, &gh_w);         /* 提交前的旧纪录 = 幽灵 */
-        bool beat = (s_tn.catches > gh_c) ||
-                    (s_tn.catches == gh_c && s_tn.weight_g > gh_w);
+        /* 首次挑战没有历史纪录：给一个固定基准对手，避免"幽灵 0条0kg"像没人参加。
+         * 基准 = 8 条 / 3000g，仅用于首次对比；提交后幽灵仍存自己的真实成绩。 */
+        bool first = (gh_c == 0 && gh_w == 0);
+        int base_c = first ? 8 : gh_c;
+        int base_w = first ? 3000 : gh_w;
+        bool beat = (s_tn.catches > base_c) ||
+                    (s_tn.catches == base_c && s_tn.weight_g > base_w);
         fishing_ghost_submit(s_tn.catches, s_tn.weight_g);
         nvs_save_now();
 
         lv_label_set_text(g_award_title, "大 师 挑 战 赛");
         lv_label_set_text(g_award_rank, beat ? "超越自己！" : "再战一次");
-        /* 重量转 kg 显示（g 会到 5 位数撑出屏），最坏「你 88条/99kg vs 幽灵 88条/99kg」< 176px */
-        snprintf(buf, sizeof(buf), "你 %d条/%dkg vs 幽灵 %d条/%dkg",
-                 s_tn.catches, s_tn.weight_g / 1000, gh_c, gh_w / 1000);
-        lv_label_set_text(g_award_sub, buf);
+        /* 体重字段已修复为真实克数，kg 用一位小数（避免全是 0kg）。
+         * 分行显示：主行=你的成绩，底行=对手成绩，各自远短于屏宽不再出屏。 */
+        snprintf(buf, sizeof(buf), "你 %d条/%d.%dkg",
+                 s_tn.catches, s_tn.weight_g / 1000, (s_tn.weight_g % 1000) / 100);
+        set_text_cached(g_award_sub, buf);
         snprintf(buf, sizeof(buf), "+%d 分", s_tn.score);
-        lv_label_set_text(g_award_pts, buf);
-        snprintf(buf, sizeof(buf), "本地纪录 · 数量优先总重次之");
-        lv_label_set_text(g_award_stats, buf);
+        set_text_cached(g_award_pts, buf);
+        snprintf(buf, sizeof(buf), "%s %d条/%d.%dkg · 数量优先",
+                 first ? "基准" : "对手", base_c, base_w / 1000, (base_w % 1000) / 100);
+        set_text_cached(g_award_stats, buf);
         return;
     }
 
@@ -2250,6 +2275,21 @@ static void refresh_ui(void) {
         show_only(10); refresh_rod_attr();
         return;
     }
+    if (s_ranch_pick) {                    /* 牧场档位选择：上下选 300/500/800 */
+        show_only(9);
+        char buf[40];
+        int ticket = fishing_ranch_ticket(s_ranch_tier);
+        set_text_cached(g_tn_title, "海洋牧场");
+        snprintf(buf, sizeof(buf), "门票 %d 金币", ticket);
+        set_text_cached(g_tn_line1, buf);
+        snprintf(buf, sizeof(buf), "<  第%d档 / 共3档  >", s_ranch_tier + 1);
+        set_text_cached(g_tn_line2, buf);
+        return;
+    }
+    if (s_ranch_show) {                    /* 牧场退场结算：回本/盈利结果 */
+        show_only(9);
+        return;
+    }
     if (s_tn_starting) {                   /* 赛事准备页：先弹提示，等玩家按 OK 开钓 */
         show_only(9);
         return;
@@ -2377,10 +2417,42 @@ static void handle_btn(bsp_btn_t btn, bsp_btn_ev_t ev) {
         return;
     }
 
-    /* ---- v6 设定4 鱼竿属性页：上下选属性 / OK 花金币升级 ----
+    /* ---- 牧场退场结算页：OK / 长按关闭，回到场景 ---- */
+    if (s_ranch_show) {
+        if (ev == BSP_BTN_CLICK && btn == BSP_BTN_OK) {
+            s_ranch_show = false;
+            fishing_audio_play(SFX_CLICK);
+        }
+        return;
+    }
+
+    /* ---- 牧场档位选择页：上下选 300/500/800 / OK 进场 / 长按返回 ---- */
+    if (s_ranch_pick) {
+        if (ev != BSP_BTN_CLICK) return;
+        if (btn == BSP_BTN_UP)        s_ranch_tier = (s_ranch_tier + RANCH_TICKET_TIERS - 1) % RANCH_TICKET_TIERS;
+        else if (btn == BSP_BTN_DOWN) s_ranch_tier = (s_ranch_tier + 1) % RANCH_TICKET_TIERS;
+        else if (btn == BSP_BTN_OK) {
+            if (fishing_enter_ranch(s_ranch_tier)) {
+                s_ranch_pick = false;
+                fishing_exit_menu();
+                fishing_cast();
+            } else {
+                fishing_audio_play(SFX_MISS);   /* 金币不足 */
+            }
+        }
+        return;
+    }
+
+    /* ---- v6 设定4 鱼竿属性页：上下选属性 / OK 花金币升级 / 双击OK换竿 ----
      * 放在菜单分支之前：属性页打开时底层仍是 STATE_MENU，不拦截会被菜单吃掉。
-     * 只升级进页面时选中的那支竿；要升别的竿，长按返回菜单换竿再进来（三键无左右键）。 */
+     * 三键无左右键：换竿走双击 OK（BSP 支持 DOUBLE），长按仍是返回。 */
     if (s_rod_attr_open) {
+        if (ev == BSP_BTN_DOUBLE && btn == BSP_BTN_OK) {
+            s_rod_attr_rod = (s_rod_attr_rod + 1) % FISH_ROD_COUNT;
+            s_ra_sel_last = -1;
+            fishing_audio_play(SFX_CLICK);
+            return;
+        }
         if (ev != BSP_BTN_CLICK) return;
         if (btn == BSP_BTN_UP)        s_rod_attr_sel = (s_rod_attr_sel + ROD_ATTR_COUNT - 1) % ROD_ATTR_COUNT;
         else if (btn == BSP_BTN_DOWN) s_rod_attr_sel = (s_rod_attr_sel + 1) % ROD_ATTR_COUNT;
@@ -2455,12 +2527,11 @@ static void handle_btn(bsp_btn_t btn, bsp_btn_ev_t ev) {
         else if (btn == BSP_BTN_DOWN) g_spot_pick_idx = (g_spot_pick_idx + 1) % (FISH_SPOT_COUNT + 1);
         else if (btn == BSP_BTN_OK) {
             if (g_spot_pick_idx == FISH_SPOT_COUNT) {
-                /* v6 设定2 海洋牧场：积分够才扣费进场；切深海场 + 开牧场修饰器。
+                /* v6 设定2 海洋牧场：先弹档位选择页（300/500/800），OK 确认后扣费进场。
                  * 抽鱼在逻辑层已锁死只出深海海鱼（verify_ranch_sea.py 验证）。 */
-                if (fishing_enter_ranch()) {
-                    fishing_exit_menu();
-                    fishing_cast();
-                }
+                s_ranch_pick = true;
+                fishing_audio_play(SFX_CLICK);
+                return;
             } else if (fishing_spot_unlocked((spot_t)g_spot_pick_idx)) {
                 /* 未解锁场只让看，不让进；提示条常驻"再钓 N 条解锁 X"，不是静默无反应 */
                 fishing_select_spot(g_spot_pick_idx);
@@ -2590,6 +2661,18 @@ static void handle_btn(bsp_btn_t btn, bsp_btn_ev_t ev) {
  * BSP 那一侧的 BSP_BTN_LONG 仍然会发，但应用层已经一律忽略（各分支只认
  * CLICK / PRESS），所以不会出现"菜单刚开出来又被 1.5 秒的长按关掉"。 */
 static void handle_long_press(void) {
+    /* 牧场结算页长按 = 关闭回场景 */
+    if (s_ranch_show) {
+        s_ranch_show = false;
+        fishing_audio_play(SFX_CLICK);
+        return;
+    }
+    /* 牧场档位页长按 = 取消回钓场选择（底层还在菜单，不要 exit_menu） */
+    if (s_ranch_pick) {
+        s_ranch_pick = false;
+        fishing_audio_play(SFX_CLICK);
+        return;
+    }
     /* v6 设定4 鱼竿属性页长按 = 关闭回菜单（底层还在 STATE_MENU，不要 exit_menu） */
     if (s_rod_attr_open) {
         s_rod_attr_open = false;
@@ -2760,6 +2843,33 @@ static void game_task(void *arg) {
         }
 
         fishing_event_t evt = fishing_tick(now);
+
+        /* 牧场退场结算：逻辑层 seq 变了就弹结算页（只在场景/结算场景弹，
+         * 赛事/菜单/属性页里不打断）。文案在这里填一次，避免每帧重绘。 */
+        {
+            int rk = 0, ra = 0, rs = 0;
+            fishing_ranch_result(&rk, &ra, &rs);
+            if (rs != s_ranch_seen_seq) {
+                s_ranch_seen_seq = rs;
+                fishing_status_t fs;
+                fishing_get_status(&fs);
+                const bool quiet = s_rod_attr_open || s_ranch_pick || s_tn_starting || s_tn.on ||
+                                   fs.state == STATE_MENU || fs.state == STATE_CODEX ||
+                                   fs.state == STATE_CODEX_INFO || fs.state == STATE_CODEX_LIST ||
+                                   fs.state == STATE_SPOT_SELECT || fs.state == STATE_SUBSPOT;
+                if (!quiet && rs > 0) {
+                    char buf[40];
+                    const char *title = (rk == 2) ? "暴涨!10000%" : (rk == 1) ? "盈利 50%" : "回本";
+                    set_text_cached(g_tn_title, title);
+                    snprintf(buf, sizeof(buf), "返还 %d 金币", ra);
+                    set_text_cached(g_tn_line1, buf);
+                    set_text_cached(g_tn_line2, "OK 继续");
+                    s_ranch_show = true;
+                    fishing_audio_play(rk == 0 ? SFX_CLICK : SFX_CATCH);
+                }
+            }
+        }
+
         if (evt == EVT_BITE_START)        fishing_audio_play(SFX_BITE);
         else if (evt == EVT_BITE_TIMEOUT) fishing_audio_play(SFX_MISS);
         else if (evt == EVT_CATCH) {
@@ -2785,6 +2895,7 @@ static void game_task(void *arg) {
         /* v6 设定3：随机事件检查点 + 三段式推进（不碰四拍，只改权重/倍率） */
         {
             bool in_play = !s_rod_attr_open && !s_tn_starting && !s_tn.on &&
+                           !s_ranch_pick && !s_ranch_show &&
                            cur.state != STATE_MENU && cur.state != STATE_CODEX &&
                            cur.state != STATE_CODEX_INFO && cur.state != STATE_CODEX_LIST &&
                            cur.state != STATE_SPOT_SELECT && cur.state != STATE_SUBSPOT;

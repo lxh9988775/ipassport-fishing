@@ -90,91 +90,91 @@ static const fish_species_t SPECIES[FISH_SPECIES_COUNT] = {
     /* --- 静水塘 SPOT_POND --- */
     {"白条",   "银白细长、成群游动的小鱼，出水最勤", "成群游弋，抢食最快也最易惊散",
      SPOT_POND, (1u << SPOT_POND),
-     100, 200,    20,   80,  10, 30, 15, FISH_PERF_MORNING, FISH_WPREF_CLEAR},
+     RARITY_COMMON, 1, 100, 200,    20,   80,  10, 30, 15, FISH_PERF_MORNING, FISH_WPREF_CLEAR},
     {"鲫鱼",   "圆扁身带银灰光泽，池塘里最好客的鱼", "底栖稳重，蚯蚓一落便慢慢靠近",
      SPOT_POND, (1u << SPOT_POND),
-     120, 250,   100,  500,  15, 35, 20, FISH_PERF_MORNING, FISH_WPREF_CLEAR | FISH_WPREF_CLOUDY},
+     RARITY_COMMON, 3, 120, 250,   100,  500,  15, 35, 20, FISH_PERF_MORNING, FISH_WPREF_CLEAR | FISH_WPREF_CLOUDY},
     {"罗非鱼", "体侧有暗色竖纹，适应力强、全年可钓", "外来住户，皮实耐折腾，水温一低就不开口",
      SPOT_POND, (1u << SPOT_POND),
-     150, 300,   200,  800,  18, 40, 25, FISH_PERF_MORNING | FISH_PERF_NOON, FISH_WPREF_CLEAR | FISH_WPREF_CLOUDY},
+     RARITY_COMMON, 3, 150, 300,   200,  800,  18, 40, 25, FISH_PERF_MORNING | FISH_PERF_NOON, FISH_WPREF_CLEAR | FISH_WPREF_CLOUDY},
     {"鲢鱼",   "头大身白，爱在水面滤食，拉力绵长", "上层滤食，浮漂轻飘难辨，遛鱼要慢",
      SPOT_POND, (1u << SPOT_POND),
-     300, 600,  1000, 3000,  25, 55, 45, FISH_PERF_NOON, FISH_WPREF_CLEAR},
+     RARITY_UNCOMMON, 2, 300, 600,  1000, 3000,  25, 55, 45, FISH_PERF_NOON, FISH_WPREF_CLEAR},
     {"鳊鱼",   "侧扁如刀、银光闪亮，翻身时有爆发力", "侧身如刀，翻身那一下力气最狠",
      SPOT_POND, (1u << SPOT_POND),
-     250, 400,   500, 1500,  28, 60, 40, FISH_PERF_MORNING | FISH_PERF_DUSK, FISH_WPREF_CLEAR | FISH_WPREF_CLOUDY},
+     RARITY_UNCOMMON, 2, 250, 400,   500, 1500,  28, 60, 40, FISH_PERF_MORNING | FISH_PERF_DUSK, FISH_WPREF_CLEAR | FISH_WPREF_CLOUDY},
     {"草鱼",   "青灰修长、力气极大，吃素却长得很壮", "吃草的倔脾气，撞线像挂住了一样",
      SPOT_POND, (1u << SPOT_POND),
-     400, 800,  2000, 6000,  35, 65, 60, FISH_PERF_MORNING | FISH_PERF_NOON, FISH_WPREF_CLEAR | FISH_WPREF_CLOUDY},
+     RARITY_UNCOMMON, 2, 400, 800,  2000, 6000,  35, 65, 60, FISH_PERF_MORNING | FISH_PERF_NOON, FISH_WPREF_CLEAR | FISH_WPREF_CLOUDY},
     {"鲤鱼",   "金红鳞厚带短须，聪明谨慎的池中之王", "池中老手，见钩先绕三圈再决定",
      SPOT_POND, (1u << SPOT_POND),
-     350, 700,  1000, 5000,  45, 70, 70, FISH_PERF_MORNING | FISH_PERF_DUSK, FISH_WPREF_CLEAR | FISH_WPREF_CLOUDY},
+     RARITY_RARE, 3, 350, 700,  1000, 5000,  45, 70, 70, FISH_PERF_MORNING | FISH_PERF_DUSK, FISH_WPREF_CLEAR | FISH_WPREF_CLOUDY},
     {"青鱼",   "近黑的青灰巨物，专吃螺蚌，耐力惊人", "深水巨物，专吃螺蚌，能跟人耗很久",
      SPOT_POND, (1u << SPOT_POND),
-     500,1000,  3000,10000,  55, 60, 85, FISH_PERF_DUSK | FISH_PERF_NIGHT, FISH_WPREF_CLOUDY},
+     RARITY_RARE, 3, 500,1000,  3000,10000,  55, 60, 85, FISH_PERF_DUSK | FISH_PERF_NIGHT, FISH_WPREF_CLOUDY},
 
     /* --- 急流河 SPOT_RIVER --- */
     {"马口鱼", "体侧一道红纹，抢食凶猛的小型猎手", "红纹一道，抢食凶猛，追饵比人还快",
      SPOT_RIVER, (1u << SPOT_RIVER),
-     100, 180,    30,  100,  16, 55, 25, FISH_PERF_MORNING | FISH_PERF_NOON, FISH_WPREF_CLEAR},
+     RARITY_COMMON, 5, 100, 180,    30,  100,  16, 55, 25, FISH_PERF_MORNING | FISH_PERF_NOON, FISH_WPREF_CLEAR},
     {"黄颡鱼", "黄褐带斑、四根胡须，扎一手是它的本事", "河底伏着不动，扎手比想象中快得多",
      SPOT_RIVER, ((1u << SPOT_RIVER) | (1u << SPOT_PIER)),
-     120, 200,    50,  150,  20, 40, 30, FISH_PERF_NIGHT, FISH_WPREF_CLOUDY | FISH_WPREF_RAIN},
+     RARITY_COMMON, 1, 120, 200,    50,  150,  20, 40, 30, FISH_PERF_NIGHT, FISH_WPREF_CLOUDY | FISH_WPREF_RAIN},
     {"翘嘴鱼", "嘴部上翘、红唇醒目，追击小鱼极快", "红唇上翘，追着小鱼一路猛冲",
      SPOT_RIVER, ((1u << SPOT_RIVER) | (1u << SPOT_PIER)),
-     300, 600,   500, 2500,  38, 75, 55, FISH_PERF_MORNING | FISH_PERF_NOON, FISH_WPREF_CLEAR | FISH_WPREF_CLOUDY},
+     RARITY_UNCOMMON, 4, 300, 600,   500, 2500,  38, 75, 55, FISH_PERF_MORNING | FISH_PERF_NOON, FISH_WPREF_CLEAR | FISH_WPREF_CLOUDY},
     {"鲈鱼",   "青绿身带竖斑，爆发力强、横冲直撞", "横冲直撞的狠角色，钩住就别想松口",
      SPOT_RIVER, ((1u << SPOT_RIVER) | (1u << SPOT_ESTUARY)),
-     250, 500,   400, 2000,  42, 70, 60, FISH_PERF_MORNING | FISH_PERF_NOON, FISH_WPREF_CLEAR | FISH_WPREF_CLOUDY},
+     RARITY_UNCOMMON, 4, 250, 500,   400, 2000,  42, 70, 60, FISH_PERF_MORNING | FISH_PERF_NOON, FISH_WPREF_CLEAR | FISH_WPREF_CLOUDY},
     {"鳜鱼",   "褐绿斑纹善于伪装，伏击型底栖猛鱼", "石缝里的伏击手，等你一天只为一口",
      SPOT_RIVER, ((1u << SPOT_RIVER) | (1u << SPOT_PIER)),
-     250, 450,   500, 2000,  52, 65, 65, FISH_PERF_DUSK, FISH_WPREF_RAIN},
+     RARITY_RARE, 4, 250, 450,   500, 2000,  52, 65, 65, FISH_PERF_DUSK, FISH_WPREF_RAIN},
     {"鲶鱼",   "扁头阔口无鳞，夜里最活跃的大力士", "夜里的粗口大力士，线要留得够长",
      SPOT_RIVER, ((1u << SPOT_RIVER) | (1u << SPOT_PIER)),
-     350, 700,  1000, 4000,  50, 45, 80, FISH_PERF_NIGHT, FISH_WPREF_CLOUDY | FISH_WPREF_RAIN},
+     RARITY_RARE, 1, 350, 700,  1000, 4000,  50, 45, 80, FISH_PERF_NIGHT, FISH_WPREF_CLOUDY | FISH_WPREF_RAIN},
     {"军鱼",   "鳞片粗硬泛光，急流里的银色坦克", "急流里的银色坦克，挣起来最不肯停",
      SPOT_RIVER, (1u << SPOT_RIVER),
-     300, 600,  1000, 3000,  58, 60, 75, FISH_PERF_NOON | FISH_PERF_DUSK, FISH_WPREF_CLEAR | FISH_WPREF_CLOUDY},
+     RARITY_RARE, 6, 300, 600,  1000, 3000,  58, 60, 75, FISH_PERF_NOON | FISH_PERF_DUSK, FISH_WPREF_CLEAR | FISH_WPREF_CLOUDY},
     {"鳡鱼",   "尖头流线、水中猛兽，出手即绝杀", "水中猛兽，撞上就是一场硬仗",
      SPOT_RIVER, (1u << SPOT_RIVER),
-     600,1200, 5000,20000,  80, 85, 95, FISH_PERF_DUSK | FISH_PERF_NIGHT, FISH_WPREF_CLEAR | FISH_WPREF_CLOUDY},
+     RARITY_LEGEND, 4, 600,1200, 5000,20000,  80, 85, 95, FISH_PERF_DUSK | FISH_PERF_NIGHT, FISH_WPREF_CLEAR | FISH_WPREF_CLOUDY},
 
     /* --- 深海 SPOT_SEA --- */
     {"小黄鱼", "通体金黄、肉质细嫩，近海最常见", "一身金光，肉嫩得不像海里长大的",
      SPOT_SEA, ((1u << SPOT_SEA)   | (1u << SPOT_ESTUARY)),
-     150, 250,   100,  300,  24, 35, 30, FISH_PERF_MORNING | FISH_PERF_NOON, FISH_WPREF_CLEAR | FISH_WPREF_CLOUDY},
+     RARITY_COMMON, 1, 150, 250,   100,  300,  24, 35, 30, FISH_PERF_MORNING | FISH_PERF_NOON, FISH_WPREF_CLEAR | FISH_WPREF_CLOUDY},
     {"带鱼",   "银亮如带、无尾鳍，游起来像把长刀", "像一把游动的长刀，切开水面的银光",
      SPOT_SEA, ((1u << SPOT_SEA)   | (1u << SPOT_ESTUARY)),
-     500,1000,   300, 1000,  30, 50, 45, FISH_PERF_NIGHT, FISH_WPREF_CLOUDY},
+     RARITY_COMMON, 6, 500,1000,   300, 1000,  30, 50, 45, FISH_PERF_NIGHT, FISH_WPREF_CLOUDY},
     {"鲅鱼",   "流线蓝背、性情凶猛，海上的追击者", "海上的追击者，一旦咬住绝不松口",
      SPOT_SEA, (1u << SPOT_SEA),
-     400, 800,   800, 3000,  45, 75, 65, FISH_PERF_MORNING | FISH_PERF_DUSK, FISH_WPREF_CLEAR | FISH_WPREF_CLOUDY},
+     RARITY_UNCOMMON, 4, 400, 800,   800, 3000,  45, 75, 65, FISH_PERF_MORNING | FISH_PERF_DUSK, FISH_WPREF_CLEAR | FISH_WPREF_CLOUDY},
     {"比目鱼", "双眼同侧、贴沙而卧，擅长伪装伏击", "贴沙装成石头，等你路过那一秒",
      SPOT_SEA, ((1u << SPOT_SEA)   | (1u << SPOT_ESTUARY)),
-     250, 500,   500, 2000,  40, 30, 50, FISH_PERF_DUSK | FISH_PERF_NIGHT, FISH_WPREF_CLOUDY | FISH_WPREF_RAIN},
+     RARITY_UNCOMMON, 1, 250, 500,   500, 2000,  40, 30, 50, FISH_PERF_DUSK | FISH_PERF_NIGHT, FISH_WPREF_CLOUDY | FISH_WPREF_RAIN},
     {"石斑鱼", "厚颌带斑、守礁而生，力量与狡猾并存", "守礁的厚颌老手，力量和狡猾一起来的",
      SPOT_SEA, ((1u << SPOT_SEA)   | (1u << SPOT_ESTUARY)),
-     300, 600,  1000, 4000,  62, 70, 80, FISH_PERF_DUSK | FISH_PERF_NIGHT, FISH_WPREF_CLOUDY | FISH_WPREF_RAIN},
+     RARITY_RARE, 4, 300, 600,  1000, 4000,  62, 70, 80, FISH_PERF_DUSK | FISH_PERF_NIGHT, FISH_WPREF_CLOUDY | FISH_WPREF_RAIN},
     {"金枪鱼", "蓝背银腹、终日不停洄游的大洋猎手", "不停洄游的洋流猎手，能追你半程",
      SPOT_SEA, (1u << SPOT_SEA),
-     800,2000,10000,60000, 100, 80, 100, FISH_PERF_MORNING | FISH_PERF_DUSK, FISH_WPREF_CLEAR},
+     RARITY_LEGEND, 4, 800,2000,10000,60000, 100, 80, 100, FISH_PERF_MORNING | FISH_PERF_DUSK, FISH_WPREF_CLEAR},
     {"旗鱼",   "长吻如枪、背帆高耸，公认最快的鱼", "传说中的深海霸主，八万克巨物，唯海竿远投可遇",
      SPOT_SEA, (1u << SPOT_SEA),
-    1000,2500,20000,80000, 120, 95, 100, FISH_PERF_MORNING | FISH_PERF_DUSK, FISH_WPREF_CLEAR},
+    RARITY_LEGEND, 4, 1000,2500,20000,80000, 120, 95, 100, FISH_PERF_MORNING | FISH_PERF_DUSK, FISH_WPREF_CLEAR},
     {"小鲨鱼", "尖吻灰背、背鳍醒目，海里的顶级掠食者", "尖吻灰背，海里最不能惹的那一类",
      SPOT_SEA, (1u << SPOT_SEA),
-     600,1500,  5000,30000, 130, 90, 100, FISH_PERF_DUSK | FISH_PERF_NIGHT, FISH_WPREF_CLOUDY | FISH_WPREF_RAIN},
+     RARITY_LEGEND, 4, 600,1500,  5000,30000, 130, 90, 100, FISH_PERF_DUSK | FISH_PERF_NIGHT, FISH_WPREF_CLOUDY | FISH_WPREF_RAIN},
 
     /* --- 入海口 SPOT_ESTUARY（v5 新增 3 种，ID 24/25/26 追加在尾部不插队） --- */
     {"鲻鱼",   "银灰身带纵纹，退潮时在泥滩翻食的常客", "泥里翻食的常客，退潮那阵最活跃",
      SPOT_ESTUARY, (1u << SPOT_ESTUARY),
-     250, 500,   400, 1800,  32, 45, 40, FISH_PERF_MORNING | FISH_PERF_NOON, FISH_WPREF_CLEAR | FISH_WPREF_CLOUDY},
+     RARITY_COMMON, 3, 250, 500,   400, 1800,  32, 45, 40, FISH_PERF_MORNING | FISH_PERF_NOON, FISH_WPREF_CLEAR | FISH_WPREF_CLOUDY},
     {"黑鲷",   "青黑身带亮斑，谨慎多疑的近海鱼", "河口的老滑头，饵不对口它只看不咬",
      SPOT_ESTUARY, (1u << SPOT_ESTUARY),
-     280, 550,   600, 2500,  46, 65, 60, FISH_PERF_DUSK, FISH_WPREF_CLEAR | FISH_WPREF_CLOUDY},
+     RARITY_UNCOMMON, 6, 280, 550,   600, 2500,  46, 65, 60, FISH_PERF_DUSK, FISH_WPREF_CLEAR | FISH_WPREF_CLOUDY},
     {"海鳗",   "细长如蛇、牙利力沉，藏在潮沟深处的暗影", "潮沟里的暗影，咬住就往石缝里钻",
      SPOT_ESTUARY, (1u << SPOT_ESTUARY),
-     500,1000,  1000, 5000,  58, 50, 85, FISH_PERF_NIGHT, FISH_WPREF_CLOUDY | FISH_WPREF_RAIN},
+     RARITY_RARE, 1, 500,1000,  1000, 5000,  58, 50, 85, FISH_PERF_NIGHT, FISH_WPREF_CLOUDY | FISH_WPREF_RAIN},
 };
 
 /*
@@ -318,10 +318,14 @@ static fishing_mode_t g_mode = MODE_SINGLE;
 
 /* ===== v6 设定2/3/4 状态 =====
  * 全部默认 0/false —— 老玩家、老存档、未用新 API 的测试完全等价旧行为。 */
-static int  g_credits       = 0;    /* 金币余额（卖鱼所得） */
+static int  g_credits       = 500;  /* 金币余额（卖鱼所得）；测试期初始资金 500 */
 static bool g_ranch_on      = false;/* 海洋牧场在场 */
 static int  g_ranch_end_ms  = 0;    /* 牧场到点（绝对 ms） */
 static int  g_ranch_prev_spot = 0;  /* 进场前钓场，退出恢复（不存盘，临时覆盖） */
+static int  g_ranch_tier    = 2;    /* 本场门票档位 0/1/2 */
+static int  g_ranch_res_kind = 0;   /* 最近结算：0 回本 / 1 盈利50% / 2 盈利10000% */
+static int  g_ranch_res_amt  = 0;   /* 最近结算返还金币 */
+static int  g_ranch_res_seq  = 0;   /* 每次结算 +1，UI 判断新结果 */
 static fx_event_t g_fx      = FX_NONE;
 static int  g_fx_end_ms     = 0;
 static int  g_fx_species    = -1;   /* 洄游事件指定鱼种 */
@@ -791,8 +795,8 @@ static int reel_update(int dt_ms) {
  * 基准价按鱼种 ID 定（27 种，ID 顺序见 SPECIES 表）：
  *   0-7 静水塘、8-15 急流河、16-23 深海、24-26 入海口。
  * 越稀有/越大的鱼基准价越高；再按实测体重分档加成。
- * 注意：这里刻意不读 SPECIES 里任何字段——鱼表初始化值在基线就与结构体
- * 错位（编译日志的 500→244 warning），读它只会把错值带进金币。用独立 ID 表最稳。
+ * 这里刻意不读 SPECIES 里任何字段——金币只按鱼种 ID 定基准价，与鱼表的
+ * 体长/体重字段解耦，避免任何字段调整连带影响经济系统。用独立 ID 表最稳。
  * 牧场在场时售价×2（高价值场域），黄金时刻×2（事件溢价）。
  * 完美钓获只加评分、不加金币：评价归评价， value 归 value。 */
 static const uint16_t FISH_COIN_BASE[FISH_SPECIES_COUNT] = {
@@ -1152,14 +1156,23 @@ bool fishing_spend_credits(int n) {
     return true;
 }
 
-bool fishing_enter_ranch(void) {
+static const int RANCH_TICKETS[RANCH_TICKET_TIERS] = { 300, 500, 800 };
+
+int fishing_ranch_ticket(int tier) {
+    if (tier < 0 || tier >= RANCH_TICKET_TIERS) tier = RANCH_TICKET_TIERS - 1;
+    return RANCH_TICKETS[tier];
+}
+
+bool fishing_enter_ranch(int tier) {
     if (g_ranch_on) return false;
-    if (!fishing_spend_credits(RANCH_TICKET_COST)) return false;
+    if (tier < 0 || tier >= RANCH_TICKET_TIERS) tier = RANCH_TICKET_TIERS - 1;
+    if (!fishing_spend_credits(RANCH_TICKETS[tier])) return false;
     /* 海洋牧场 = 深海海域：把当前钓场/标点一起切到深海，
      * 保证咬口窗口/标点/场景名与"只出深海海鱼"一致；退出时恢复原场。 */
     g_ranch_prev_spot = g_spot;
     g_spot = SPOT_SEA;
     g_subspot = fishing_first_subspot(SPOT_SEA);
+    g_ranch_tier = tier;
     g_ranch_on = true;
     g_ranch_end_ms = g_last_tick_ms + RANCH_DURATION_MS;
     return true;
@@ -1168,6 +1181,22 @@ void fishing_exit_ranch(void) {
     if (!g_ranch_on) return;
     g_ranch_on = false;
     g_ranch_end_ms = 0;
+
+    /* 退场结算门票回本率：80% 回本 / 15% 盈利50% / 5% 盈利10000%。
+     * 只结算门票本金；牧场里钓到的鱼早已自动卖鱼入账，互不叠加。 */
+    {
+        const int ticket = RANCH_TICKETS[g_ranch_tier];
+        int roll = rng_range(100);           /* 0..99 */
+        int kind, amount;
+        if (roll < 80)      { kind = 0; amount = ticket; }              /* 回本 1× */
+        else if (roll < 95) { kind = 1; amount = ticket * 3 / 2; }      /* 盈利 50% */
+        else                { kind = 2; amount = ticket * 100; }        /* 盈利 10000% */
+        g_ranch_res_kind = kind;
+        g_ranch_res_amt  = amount;
+        g_ranch_res_seq++;
+        g_credits += amount;                 /* 返还金币（含本金） */
+    }
+
     /* 恢复进场前的钓场与标点（存档的 g_spot 不动，纯粹的临时覆盖）。 */
     if (g_ranch_prev_spot >= 0 && g_ranch_prev_spot < SPOT_COUNT) {
         g_spot = (spot_t)g_ranch_prev_spot;
@@ -1175,6 +1204,11 @@ void fishing_exit_ranch(void) {
     }
 }
 bool fishing_ranch_active(void) { return g_ranch_on; }
+void fishing_ranch_result(int *kind, int *amount, int *seq) {
+    if (kind)  *kind  = g_ranch_res_kind;
+    if (amount)*amount = g_ranch_res_amt;
+    if (seq)   *seq   = g_ranch_res_seq;
+}
 
 void fishing_fx_start(fx_event_t fx, int now_ms, int duration_ms) {
     g_fx = fx;
@@ -1361,7 +1395,9 @@ int fishing_save_apply(const uint8_t *buf, int len) {
         int32_t cr = 0;
         for (int i = 0; i < 4; ++i) { if (p < len) cr |= ((int32_t)buf[p++]) << (8 * i); }
         g_credits = (int)cr;
-        if (g_credits < 0) g_credits = 0;
+        /* 测试期：开机读档保底 500，方便反复烧录后测三档门票与竿升级。
+         * 游玩中花到 0 不会补，只在开机读档这一刻保底；正式发布前删掉此行。 */
+        if (g_credits < 500) g_credits = 500;
     }
     for (int r = 0; r < FISH_ROD_COUNT; ++r)
         for (int a = 0; a < ROD_ATTR_COUNT; ++a) {

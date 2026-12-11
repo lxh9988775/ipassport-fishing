@@ -398,13 +398,20 @@ int  fishing_get_credits(void);
 void fishing_add_credits(int n);
 bool fishing_spend_credits(int n);          /* 余额够才扣并返回 true */
 
-/* 设定2 海洋牧场：入场扣 800 分、限时 5 分钟；退出/到点由 tick 自动关。
- * 在场时：稀有/传说权重×3、体长取偏上段、基础分×2。 */
-#define RANCH_TICKET_COST  800
-#define RANCH_DURATION_MS  300000
-bool fishing_enter_ranch(void);             /* 成功扣费进场返回 true */
+/* 设定2 海洋牧场：三档门票 300/500/800，限时 5 分钟；退出/到点由 tick 自动关。
+ * 在场时：稀有/传说权重×3、体长取偏上段、基础分×2、售价×2。
+ * 退场结算「门票回本率」：80% 回本(返 1×门票) / 15% 盈利50%(返 1.5×门票) /
+ *   5% 盈利10000%(返 100×门票)。结算只作用于门票本金，钓鱼所得另算。 */
+#define RANCH_TICKET_TIERS  3
+#define RANCH_TICKET_COST   800              /* 兼容旧引用：最高档门票 */
+#define RANCH_DURATION_MS   300000
+int  fishing_ranch_ticket(int tier);         /* tier 0..2 → 300/500/800 */
+bool fishing_enter_ranch(int tier);          /* 扣对应门票进场；成功返回 true */
 void fishing_exit_ranch(void);
 bool fishing_ranch_active(void);
+/* 最近一次牧场结算（供 UI 展示）：kind 0=回本 1=盈利50% 2=盈利10000%；
+ * amount=返还金币；seq 每次结算 +1，UI 用 seq 判断是否有新结果未展示。 */
+void fishing_ranch_result(int *kind, int *amount, int *seq);
 
 /* 设定3 随机事件：逻辑层只叠加权重/倍率；三段式计时由 UI 层负责。
  * fishing_fx_start 会在到点时由 fishing_tick 自动发 EVT 之外的 UI 信号——
