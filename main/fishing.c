@@ -1064,9 +1064,13 @@ static void build_ui(void) {
     make_box(g_fx_banner, 6, 5, 10, 10, CLR_GOLD);          /* 警示图标外圈 */
     make_box(g_fx_banner, 8, 7, 6, 6, lv_color_make(60, 30, 20)); /* 内底 */
     g_fx_banner_txt = make_label(g_fx_banner, "", 22, 3, lv_color_make(255, 224, 140));
-    /* 残影修复：文字区铺不透明底色，宽度固定到横幅右缘。
-     * 事件文案从"XX 即将出现"变短成"XX 01:44"时，label 重绘整块底色，
-     * 旧字形被覆盖，不会出现两条字叠在一起的残影。 */
+    /* 死机根治：事件倒计时每秒变化，若 label 用默认 WRAP 自动换行，
+     * LVGL 每次 set_text 都要重新分配「行描述符」数组（从 96KB 的 LV_MEM 池）。
+     * 2 分钟事件反复分配/回收，池一旦耗尽 → lv_malloc 返回 NULL →
+     * LVGL 断言 while(1) 卡死 taskLVGL → WDT + 按键无响应（有滴声但界面不动）。
+     * 改 DOT 单行模式：只占一行快照缓冲、不建行描述符数组，彻底消除该分配路径。
+     * 同时保留不透明底色覆盖旧字形，防止文字变短时的残影。 */
+    lv_label_set_long_mode(g_fx_banner_txt, LV_LABEL_LONG_DOT);
     lv_obj_set_width(g_fx_banner_txt, 168);
     lv_obj_set_style_bg_color(g_fx_banner_txt, lv_color_make(60, 30, 20), 0);
     lv_obj_set_style_bg_opa(g_fx_banner_txt, LV_OPA_COVER, 0);
@@ -2798,7 +2802,9 @@ static void fx_refresh_banner(const fishing_status_t *st) {
     else if (s_fx_phase == 3)
         snprintf(buf, sizeof(buf), "%s 结束", FX_NAME[fx]);
     else {
-        int sec = (st->fx_left_ms + 999) / 1000;
+        int left = st->fx_left_ms;
+        if (left < 0) left = 0;              /* 事件已到点但转场未发生时不出现负秒 */
+        int sec = (left + 999) / 1000;
         snprintf(buf, sizeof(buf), "%s %02d:%02d", FX_NAME[fx], sec / 60, sec % 60);
     }
     set_text_cached(g_fx_banner_txt, buf);
