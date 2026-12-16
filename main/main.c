@@ -1,11 +1,10 @@
 /*
- * main/main.c —— AI Passport 电子宠物「口袋兔」单独固件
+ * main/main.c —— AI Passport「鬼厨擂台」独立固件
  *
- * 职责：只做"硬件按正确顺序启动"，然后直接进入电子宠物应用。
- * 顺序很重要：i2c → display → lvgl → backlight → nvs → audio → battery → button → pet。
+ * 职责：只做"硬件按正确顺序启动"，然后直接进入鬼厨擂台应用。
+ * 顺序很重要：i2c → display → lvgl → backlight → nvs → audio → battery → button → guichu。
  *
- * 注：按用户要求，本固件不再包含钓鱼玩法与双应用启动器（2026-10-04）。
- * 开机即宠物，无应用选择页。
+ * 注：本分支（guichu-game）开机即鬼厨擂台，无应用选择页。
  */
 #include "bsp_i2c.h"
 #include "bsp_display.h"
@@ -18,15 +17,15 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
-#include "pet_logic.h"       /* pet_app_start() 声明 */
+#include "guichu.h"          /* guichu_app_start() / guichu_on_key() 声明 */
 
-static const char *TAG = "app_pet";
+static const char *TAG = "app_guichu";
 
-/* 按键回调（定义于 pet.c），仅入队，由宠物任务消费 */
-void pet_on_key(bsp_btn_t btn, bsp_btn_ev_t ev, void *user);
+/* 按键回调（定义于 guichu.c），仅入队，由鬼厨任务消费 */
+void guichu_on_key(bsp_btn_t btn, bsp_btn_ev_t ev, void *user);
 
 void app_main(void) {
-    ESP_LOGI(TAG, "FoloToy AI Passport —— 口袋兔电子宠物");
+    ESP_LOGI(TAG, "FoloToy AI Passport —— 鬼厨擂台");
 
     /* I2C 必须先初始化（ES8311 音频 + CW2017 电量共用总线，幂等）*/
     bsp_i2c_init();
@@ -48,12 +47,12 @@ void app_main(void) {
     if (bsp_audio_init() != ESP_OK)  ESP_LOGW(TAG, "音频初始化失败");
     if (bsp_battery_init() != ESP_OK) ESP_LOGW(TAG, "电量计初始化失败");
 
-    /* 按键直接交给宠物应用 */
-    if (bsp_button_init(pet_on_key, NULL) != ESP_OK) {
+    /* 按键直接交给鬼厨应用 */
+    if (bsp_button_init(guichu_on_key, NULL) != ESP_OK) {
         ESP_LOGE(TAG, "按键初始化失败");
         return;
     }
 
-    /* 直接进入电子宠物（pet_app_start 内部自建任务）*/
-    pet_app_start();
+    /* 直接进入鬼厨擂台（guichu_app_start 内部自建任务）*/
+    guichu_app_start();
 }

@@ -27,7 +27,9 @@ SRC_LOGIC = os.path.join(ROOT, "main", "fishing_logic.c")
 SRC_PET = os.path.join(ROOT, "main", "pet.c")
 SRC_PET_LOGIC = os.path.join(ROOT, "main", "pet_logic.c")
 SRC_MAIN = os.path.join(ROOT, "main", "main.c")
-SRC_FILES = [SRC_C, SRC_LOGIC, SRC_PET, SRC_PET_LOGIC, SRC_MAIN]
+# 鬼厨擂台应用的屏上文案也要校验，否则鬼厨的中文会出方框
+SRC_GUICHU = os.path.join(ROOT, "main", "guichu.c")
+SRC_FILES = [SRC_C, SRC_LOGIC, SRC_PET, SRC_PET_LOGIC, SRC_MAIN, SRC_GUICHU]
 FONT_C = os.path.join(ROOT, "assets", "fonts", "fishing_cjk_16.c")
 
 

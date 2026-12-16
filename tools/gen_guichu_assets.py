@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""把 build/guichu_art/*.png 转成 ESP32-C3 可编译的 LVGL v9 图片 C 数组。
+
+沿用 mage 线验证过的 RGB565A8 格式：
+  RGB565 色平面 w*h*2 字节（小端，stride=w*2）+ A8 透明度平面 w*h 字节。
+  header.cf = LV_COLOR_FORMAT_RGB565A8, 真透明无黑底。
+  不透明全屏背景用纯 RGB565（省 1/3 内存，且规避整屏半透明发烫铁律）。
+
+尺寸按板子 240x320 定，烘焙期缩好，运行期禁止 LVGL 缩放。
+输出：assets/guichu_assets.c + assets/guichu_assets.h
+"""
+import os
+from PIL import Image
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC = os.path.join(ROOT, "build", "guichu_art")
+ICON = os.path.join(SRC, "icons")
+OUT_C = os.path.join(ROOT, "assets", "guichu_assets.c")
+OUT_H = os.path.join(ROOT, "assets", "guichu_assets.h")
+
+# 不透明全屏背景：纯 RGB565，1:1 满屏
+OPAQUE = [
+    ("gc_bg", "酒馆背景_clean.png", 240, 320, SRC),
+]
+
+# 透明立绘/表情：RGB565A8。板子上立绘约 156x214（原 600x822 等比缩）
+ALPHA = [
+    ("gc_hero_stand", "JK主立绘_透明.png", 156, 214, SRC),
+    ("gc_hero_puff",  "JK吃撑_透明.png",  156, 214, SRC),
+    ("gc_hero_smug",  "JK得意_透明.png",  156, 214, SRC),
+    ("gc_huo_stand",  "旺火立绘_透明.png", 156, 214, SRC),
+    ("gc_huo_puff",   "旺火吃撑_透明.png", 156, 214, SRC),
+    ("gc_huo_smug",   "旺火得意_透明.png", 156, 214, SRC),
+    ("gc_tang_stand", "老汤立绘_透明.png", 156, 214, SRC),
+    ("gc_tang_puff",  "老汤吃撑_透明.png", 156, 214, SRC),
+    ("gc_tang_smug",  "老汤得意_透明.png", 156, 214, SRC),
+    ("gc_hua_stand",  "滑头立绘_透明.png", 156, 214, SRC),
+    ("gc_hua_puff",   "滑头吃撑_透明.png", 156, 214, SRC),
+    ("gc_hua_smug",   "滑头得意_透明.png", 156, 214, SRC),
+    ("gc_kanban",     "看板娘_透明.png",   156, 214, SRC),
+]
+
+# 头像：不透明圆形裁切区，RGB565A8（保留圆外透明）
+FACES = [
+    ("gc_face_huan", "face_huan.png", 52, 52, SRC),
+    ("gc_face_huo",  "face_huo.png",  52, 52, SRC),
+    ("gc_face_tang", "face_tang.png", 52, 52, SRC),
+    ("gc_face_hua",  "face_hua.png",  52, 52, SRC),
+]
+
+# 图标：RGB565A8，40x40（选中牌 38、菜 34，统一 40 留余量）
+ICON_NAMES = [
+    ("gc_ico_mirror", "ico看穿_透明.png"),
+    ("gc_ico_dump",   "ico砸杯_透明.png"),
+    ("gc_ico_kiss",   "ico醉吻_透明.png"),
+    ("gc_ico_heal",   "ico清口_透明.png"),
+    ("gc_ico_chili",  "ico魔鬼椒_透明.png"),
+    ("gc_ico_soup",   "ico清汤_透明.png"),
+    ("gc_ico_meat",   "ico红烧肉_透明.png"),
+    ("gc_ico_trophy", "ico奖杯_透明.png"),
+    ("gc_ico_star",   "ico升星_透明.png"),
+    ("gc_ico_limit",  "ico极限_透明.png"),
+    ("gc_ico_fierce", "ico对手更凶_透明.png"),
+]
+ICONS_40 = [(n, f, 40, 40, ICON) for n, f in ICON_NAMES]
+
+
+def c_array_of(vals, per_line=16):
+    out = []
+    for i in range(0, len(vals), per_line):
+        out.append("    " + ",".join(str(v) for v in vals[i:i + per_line]) + ",")
+    return "\n".join(out)
+
+
+def load_rgba(path, tw, th):
+    if not os.path.exists(path):
+        raise FileNotFoundError("素材缺失: " + path)
+    im = Image.open(path)
+    if im.mode not in ("RGBA", "LA") and "transparency" not in im.info:
+        im = im.convert("RGB").convert("RGBA")
+    im = im.convert("RGBA")
+    if im.size != (tw, th):
+        im = im.resize((tw, th), Image.LANCZOS)
+    return list(im.getdata())
+
+
+def emit(parts, index, name, pixels, tw, th, fmt):
+    byte_vals = []
+    if fmt == "rgb565":
+        for (r, g, b, a) in pixels:
+            v = ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)
+            byte_vals.append(v & 0xFF)
+            byte_vals.append((v >> 8) & 0xFF)
+        cf = "LV_COLOR_FORMAT_RGB565"
+        data_size = tw * th * 2
+    elif fmt == "rgb565a8":
+        alpha_vals = []
+        for (r, g, b, a) in pixels:
+            v = ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)
+            byte_vals.append(v & 0xFF)
+            byte_vals.append((v >> 8) & 0xFF)
+            alpha_vals.append(a & 0xFF)
+        byte_vals.extend(alpha_vals)
+        cf = "LV_COLOR_FORMAT_RGB565A8"
+        data_size = tw * th * 3
+    else:
+        raise ValueError(fmt)
+
+    parts.append("/* ---- %s  %dx%d  %s ---- */" % (name, tw, th, fmt))
+    parts.append("static const uint8_t %s_map[%d] = {" % (name, data_size))
+    parts.append(c_array_of(byte_vals, 16))
+    parts.append("};")
+    parts.append("")
+    parts.append("const lv_image_dsc_t %s_dsc = {" % name)
+    parts.append("    .header.magic = LV_IMAGE_HEADER_MAGIC,")
+    parts.append("    .header.cf = %s," % cf)
+    parts.append("    .header.w = %d," % tw)
+    parts.append("    .header.h = %d," % th)
+    parts.append("    .header.stride = %d," % (tw * 2))
+    parts.append("    .data_size = sizeof(%s_map)," % name)
+    parts.append("    .data = %s_map," % name)
+    parts.append("};")
+    parts.append("")
+    index.append((name, tw, th, fmt))
+    return data_size
+
+
+def main():
+    parts = [
+        "/* 本文件由 tools/gen_guichu_assets.py 自动生成，请勿手改。",
+        " * 源素材：build/guichu_art（与 UI 设计稿 V4 同批 PNG）。",
+        " * 不透明背景=RGB565；需透明立绘/图标/头像=RGB565A8（LVGL v9.5 原生真透明）。",
+        " * 尺寸在烘焙期缩到板子实际显示大小，运行期禁止 LVGL 缩放。",
+        " */",
+        '#include "guichu_assets.h"',
+        "",
+    ]
+    index = []
+    total = 0
+    for name, f, tw, th, base in OPAQUE:
+        total += emit(parts, index, name, load_rgba(os.path.join(base, f), tw, th), tw, th, "rgb565")
+    for name, f, tw, th, base in ALPHA + FACES + ICONS_40:
+        total += emit(parts, index, name, load_rgba(os.path.join(base, f), tw, th), tw, th, "rgb565a8")
+
+    with open(OUT_C, "w", encoding="utf-8") as fp:
+        fp.write("\n".join(parts) + "\n")
+
+    hparts = [
+        "/* 本文件由 tools/gen_guichu_assets.py 自动生成，请勿手改。 */",
+        "#ifndef GUICHU_ASSETS_H",
+        "#define GUICHU_ASSETS_H",
+        '#include "lvgl.h"',
+        "",
+    ]
+    for name, tw, th, fmt in index:
+        hparts.append("extern const lv_image_dsc_t %s_dsc;" % name)
+    hparts.append("")
+    hparts.append("#endif")
+    with open(OUT_H, "w", encoding="utf-8") as fp:
+        fp.write("\n".join(hparts) + "\n")
+
+    print("生成 %d 张贴图，C 数组约 %.2f MB" % (len(index), total / 1024 / 1024))
+    print("输出:", OUT_C, OUT_H)
+
+
+if __name__ == "__main__":
+    main()
