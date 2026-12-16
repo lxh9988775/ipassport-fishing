@@ -422,7 +422,8 @@ static void set_art(const lv_image_dsc_t *src, int x, int y) {
 static void set_bar(lv_obj_t *bar, int val, int max) {
     if (!bar) return;
     int w = max > 0 ? (val * 132 / max) : 0;
-    if (w < 0) w = 0; if (w > 132) w = 132;
+    if (w < 0) { w = 0; }
+    if (w > 132) { w = 132; }
     lv_obj_set_width(bar, w);
 }
 

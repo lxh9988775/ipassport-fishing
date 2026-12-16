@@ -38,7 +38,15 @@ jobs:
           extra_docker_args: >-
             -e CCACHE_DIR=/app/${{ github.repository }}/.ccache
             -e IDF_CCACHE_ENABLE=1
-          command: ./tools/validate.sh --firmware
+          command: |
+            set +e
+            ./tools/validate.sh --firmware > /tmp/gc_build.log 2>&1
+            rc=$?
+            if [ "$rc" -ne 0 ]; then
+              grep -nE "error:|fatal error:|undefined reference|Error [0-9]|warnings being treated|ninja: build stopped|make: \*\*\*" /tmp/gc_build.log | tail -30 | while IFS= read -r line; do echo "::error::${line}"; done
+              tail -n 12 /tmp/gc_build.log
+            fi
+            exit $rc
 
       - name: Set artifact name
         id: artifact_name
