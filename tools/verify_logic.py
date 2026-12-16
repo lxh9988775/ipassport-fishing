@@ -38,8 +38,14 @@ REEL_PHASE_BURST = 200          # 冲刺速度 %：只有这一段快，且有�
 # 鳡鱼顶格 380/s×200%=760/s 超过竿速，是"基本钓不上"的根因，压到 620/s。
 REEL_BURST_SPD_CAP = 620
 REEL_WARN_MS = 320              # 预警时长
-REEL_DART_CHANCE_BASE = 5       # 小鱼很少冲；% + rarity*15
-REEL_DART_CHANCE_STEP = 15
+# 变速冲刺次数配额（按稀有度）：普通1-2 / 中高2-3 / 传说3-5（与 C 层逐字同步）
+REEL_BURST_N_COMMON_MIN = 1
+REEL_BURST_N_COMMON_VAR = 2     # 1..2
+REEL_BURST_N_MID_MIN = 2
+REEL_BURST_N_MID_VAR = 2        # 2..3
+REEL_BURST_N_LEGEND_MIN = 3
+REEL_BURST_N_LEGEND_VAR = 3     # 3..5
+REEL_BURST_TRIGGER_PCT = 100    # 有配额时每个巡游拍都触发变速(用完为止)
 REEL_BURST_MS_BASE = 240        # ms + rarity*130
 REEL_BURST_MS_STEP = 130
 REEL_DIFF_BASE = 20
@@ -179,6 +185,7 @@ class Fishing:
         self.think_ms = 0
         self.phase = 0          # 0巡游 1预警 2冲刺 3歇息
         self.phase_until = 0
+        self.burst_left = 0     # 本局剩余变速冲刺次数（按稀有度配额）
         self.gear = 0           # 0慢档 1快档（跨局保留）
         # current target
         self.cur = -1
@@ -287,6 +294,14 @@ class Fishing:
         self.phase = 0
         self.phase_until = self.last + 500
         self.think_ms = self.last + REEL_THINK_MIN + self._range(REEL_THINK_VAR)
+        # 按稀有度定本局变速冲刺次数：普通1-2 / 中高2-3 / 传说3-5
+        rar0 = SPECIES[self.cur][3]
+        if rar0 <= 0:
+            self.burst_left = REEL_BURST_N_COMMON_MIN + self._range(REEL_BURST_N_COMMON_VAR)
+        elif rar0 >= 3:
+            self.burst_left = REEL_BURST_N_LEGEND_MIN + self._range(REEL_BURST_N_LEGEND_VAR)
+        else:
+            self.burst_left = REEL_BURST_N_MID_MIN + self._range(REEL_BURST_N_MID_VAR)
 
     def reel_update(self, dt):
         f = SPECIES[self.cur]
@@ -302,13 +317,15 @@ class Fishing:
                 self.phase = 0
                 self.phase_until = self.last + 500 + self._range(500)
             else:
-                dart = REEL_DART_CHANCE_BASE + rar * REEL_DART_CHANCE_STEP
                 rest = REST_CHANCE_BASE - rar * REST_CHANCE_STEP
                 roll = self._range(100)
-                if roll < dart:
+                # 变速冲刺配额驱动：有配额且掷中触发率→预警冲刺并消耗一次；
+                # 否则歇息用独立骰子(不被触发率放大)，避免鱼停太久反而好钓。
+                if self.burst_left > 0 and roll < REEL_BURST_TRIGGER_PCT:
+                    self.burst_left -= 1
                     self.phase = 1
                     self.phase_until = self.last + REEL_WARN_MS
-                elif roll < dart + rest:
+                elif self._range(100) < rest:
                     self.phase = 3
                     self.phase_until = self.last + REST_MS_BASE + self._range(220)
                 else:

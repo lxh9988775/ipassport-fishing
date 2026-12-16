@@ -63,8 +63,17 @@
  * 小鱼（rating≈23）冲刺仅 450/s，不触顶，完全不受影响。 */
 #define REEL_BURST_SPD_CAP      620
 #define REEL_WARN_MS            320     /* 预警时长（冲刺前先亮色） */
-#define REEL_DART_CHANCE_BASE   5       /* 小鱼很少冲；概率 % + rarity*15 */
-#define REEL_DART_CHANCE_STEP   15
+/* 变速冲刺次数配额（按稀有度分档，用户要求）：
+ * 普通鱼 1-2 次 / 中高难度 2-3 次 / 超级稀有 3-5 次。
+ * 原来是按概率随机触发，次数不可控；改成每局开场按稀有度定次数，
+ * 冲刺一次消耗一次配额，用完转入平稳巡游。次数确定、越稀有变速越多。 */
+#define REEL_BURST_N_COMMON_MIN 1
+#define REEL_BURST_N_COMMON_VAR 2       /* 1..2 */
+#define REEL_BURST_N_MID_MIN    2
+#define REEL_BURST_N_MID_VAR    2       /* 2..3 */
+#define REEL_BURST_N_LEGEND_MIN 3
+#define REEL_BURST_N_LEGEND_VAR 3       /* 3..5 */
+#define REEL_BURST_TRIGGER_PCT  100     /* 还有配额时，每个巡游拍都触发一次变速(用完为止) */
 #define REEL_BURST_MS_BASE      240     /* 冲刺时长 ms + rarity*130 */
 #define REEL_BURST_MS_STEP      130
 #define REST_CHANCE_BASE        55      /* 歇息概率 % - rarity*11 */
@@ -288,6 +297,7 @@ static bool g_ever_out   = false;
 static int  g_think_ms   = 0;       /* 下次换目标的时刻（绝对毫秒） */
 static int  g_phase      = 0;       /* 0=巡游 1=预警 2=冲刺 3=歇息 */
 static int  g_phase_until= 0;       /* 当前节奏拍结束时刻 */
+static int  g_burst_left = 0;       /* 本局剩余变速冲刺次数（按稀有度配额） */
 static int  g_gear       = 0;       /* 0=慢档（精细） 1=快档（追击） */
 
 /* v4 天气决定鱼：UI 层算出的时段/天气（0..3 / 0..2），只影响抽鱼权重。
@@ -319,7 +329,7 @@ static fishing_mode_t g_mode = MODE_SINGLE;
 
 /* ===== v6 设定2/3/4 状态 =====
  * 全部默认 0/false —— 老玩家、老存档、未用新 API 的测试完全等价旧行为。 */
-static int  g_credits       = 500;  /* 金币余额（卖鱼所得）；测试期初始资金 500 */
+static int  g_credits       = 0;    /* 金币余额（卖鱼所得），初始 0，靠钓鱼积累 */
 static bool g_ranch_on      = false;/* 海洋牧场在场 */
 static int  g_ranch_end_ms  = 0;    /* 牧场到点（绝对 ms） */
 static int  g_ranch_prev_spot = 0;  /* 进场前钓场，退出恢复（不存盘，临时覆盖） */
@@ -662,7 +672,13 @@ static void reel_enter_impl(void) {
     g_phase       = 0;              /* 每局从巡游起步，玩家先看清鱼怎么动 */
     g_phase_until = g_last_tick_ms + 500;
     g_think_ms = g_last_tick_ms + REEL_THINK_MIN + rng_range(REEL_THINK_VAR);
-    (void)f;
+    /* 按稀有度定本局变速冲刺次数：普通1-2 / 中高2-3 / 传说3-5。 */
+    {
+        int rar0 = (int)f->rarity;
+        if (rar0 <= 0)      g_burst_left = REEL_BURST_N_COMMON_MIN + rng_range(REEL_BURST_N_COMMON_VAR);
+        else if (rar0 >= 3) g_burst_left = REEL_BURST_N_LEGEND_MIN + rng_range(REEL_BURST_N_LEGEND_VAR);
+        else                g_burst_left = REEL_BURST_N_MID_MIN    + rng_range(REEL_BURST_N_MID_VAR);
+    }
 }
 
 /*
@@ -686,13 +702,16 @@ static int reel_update(int dt_ms) {
             g_phase = 0;                        /* 冲刺/歇息结束 → 巡游 */
             g_phase_until = g_last_tick_ms + 500 + rng_range(500);
         } else {
-            int dart = REEL_DART_CHANCE_BASE + rar * REEL_DART_CHANCE_STEP;
             int rest = REST_CHANCE_BASE - rar * REST_CHANCE_STEP;
             int roll = rng_range(100);
-            if (roll < dart) {
+            /* 变速冲刺「配额驱动」：还有本局配额时按触发率消耗一次进入预警→冲刺，
+             * 配额用完则不再冲。次数由稀有度决定（1-2/2-3/3-5），稀有的鱼必然变速更多次。
+             * 歇息用独立骰子(不被触发率放大)，否则鱼停太久反而变好钓。 */
+            if (g_burst_left > 0 && roll < REEL_BURST_TRIGGER_PCT) {
+                g_burst_left--;
                 g_phase = 1;                    /* 先预警，再冲 */
                 g_phase_until = g_last_tick_ms + REEL_WARN_MS;
-            } else if (roll < dart + rest) {
+            } else if (rng_range(100) < rest) {
                 g_phase = 3;                    /* 歇一口气 */
                 g_phase_until = g_last_tick_ms + REST_MS_BASE + rng_range(220);
             } else {
@@ -1396,9 +1415,6 @@ int fishing_save_apply(const uint8_t *buf, int len) {
         int32_t cr = 0;
         for (int i = 0; i < 4; ++i) { if (p < len) cr |= ((int32_t)buf[p++]) << (8 * i); }
         g_credits = (int)cr;
-        /* 测试期：开机读档保底 500，方便反复烧录后测三档门票与竿升级。
-         * 游玩中花到 0 不会补，只在开机读档这一刻保底；正式发布前删掉此行。 */
-        if (g_credits < 500) g_credits = 500;
     }
     for (int r = 0; r < FISH_ROD_COUNT; ++r)
         for (int a = 0; a < ROD_ATTR_COUNT; ++a) {
