@@ -367,6 +367,13 @@ static lv_obj_t *g_item_name[MAX_ITEMS] = {0};
 static lv_obj_t *g_item_sub[MAX_ITEMS]  = {0};
 static lv_obj_t *g_item_ico[MAX_ITEMS]  = {0};
 static int g_last_sel = -1;          /* 选中态影子 */
+/* 防闪烁影子：图标资源 / 布局参数 / 血条宽度，值不变就完全不碰 LVGL（铁律2） */
+static const lv_image_dsc_t *g_item_ico_shadow[MAX_ITEMS] = {0};
+static int g_item_layout_n = -1, g_item_layout_y = -1;
+static bool g_item_layout_grid = false;
+static int g_bar_shadow_me = -1, g_bar_shadow_foe = -1;
+static lv_obj_t *g_dialog = NULL;    /* 文字对话框深底板 */
+static int g_dialog_h_shadow = -1;   /* 对话框高度影子 */
 
 /* ---------- UI 小工具 ---------- */
 static lv_obj_t *mk_label(lv_obj_t *parent, const char *txt, int x, int y,
@@ -418,13 +425,32 @@ static void set_art(const lv_image_dsc_t *src, int x, int y) {
     g_art_shadow = (int)(uintptr_t)src;
 }
 
-/* 血条宽度（整数，不浮点累积） */
-static void set_bar(lv_obj_t *bar, int val, int max) {
+/* 血条宽度（整数，不浮点累积）+ 影子：宽度没变就不重绘（消闪烁） */
+static void set_bar_shadow(lv_obj_t *bar, int val, int max, int *shadow) {
     if (!bar) return;
     int w = max > 0 ? (val * 132 / max) : 0;
     if (w < 0) { w = 0; }
     if (w > 132) { w = 132; }
+    if (*shadow == w) return;
+    *shadow = w;
     lv_obj_set_width(bar, w);
+}
+static void set_bar_me(int val, int max)  { set_bar_shadow(g_bar_me,  val, max, &g_bar_shadow_me); }
+static void set_bar_foe(int val, int max) { set_bar_shadow(g_bar_foe, val, max, &g_bar_shadow_foe); }
+
+/* 对话框高度：选对手屏只放 3 行文字用矮框(62)，让看板娘脸完整露出；其余屏用高框(106) */
+static void set_dialog_h(int h) {
+    if (!g_dialog || g_dialog_h_shadow == h) return;
+    g_dialog_h_shadow = h;
+    lv_obj_set_height(g_dialog, h);
+}
+
+/* 卡片图标：值没变就不 set_src（消闪烁） */
+static void set_item_ico(int i, const lv_image_dsc_t *src) {
+    if (i < 0 || i >= MAX_ITEMS || !g_item_ico[i]) return;
+    if (g_item_ico_shadow[i] == src) return;
+    g_item_ico_shadow[i] = src;
+    lv_image_set_src(g_item_ico[i], src);
 }
 
 /* ===================== 屏幕构建（只建一次，之后只改文本/图标/选中态） ===================== */
@@ -442,49 +468,51 @@ static void build_ui(void) {
     lv_obj_set_pos(g_bg, 0, 0);
     lv_obj_move_to_index(g_bg, 0);
 
-    /* 顶部标题 */
-    g_title = mk_label(g_root, "鬼 厨 擂 台", 40, 6, 160, C_GOLD, 16);
-    g_round = mk_label(g_root, "选择对手", 150, 4, 86, C_GRAY, 12);
+    /* 顶部标题条：标题左对齐、回合号右对齐，不再横向重叠（真机"鬼厨擂台选择对手"挤一起） */
+    mk_panel(g_root, 0, 0, 240, 24, C_DARK);
+    g_title = mk_label(g_root, "鬼 厨 擂 台", 8, 3, 150, C_GOLD, 16);
+    g_round = mk_label(g_root, "选择对手", 156, 5, 78, C_GRAY, 12);
 
-    /* 对手立绘（默认隐藏在屏外） */
+    /* 玩家/对手血条：底槽 + 填充（两条错开，不再叠一起） */
+    mk_panel(g_root, 8, 28, 224, 11, C_DARK);
+    g_bar_me = mk_panel(g_root, 9, 29, 0, 9, C_GREEN);
+    mk_panel(g_root, 8, 41, 224, 11, C_DARK);
+    g_bar_foe = mk_panel(g_root, 9, 42, 0, 9, C_RED);
+    g_num_me = mk_label(g_root, "你 0/45", 60, 27, 120, C_WHITE, 11);
+    g_num_foe = mk_label(g_root, "对手 0/60", 60, 40, 120, C_WHITE, 11);
+
+    /* 对手立绘 / 看板娘：先建，位于对话框下层，脸从对话框上沿露出 */
     g_art = mk_img(g_root, NULL, -100, -100);
+    g_kanban = mk_img(g_root, &gc_kanban_dsc, 42, 100);
 
-    /* 看板娘（选对手屏） */
-    g_kanban = mk_img(g_root, &gc_kanban_dsc, 50, 108);
+    /* ===== 文字对话框深底板：把 5 行文字全部框进不透明深棕面板（真机文字裸叠亮背景看不清）===== */
+    g_dialog = mk_panel(g_root, 8, 56, 224, 106, C_DARK);
+    lv_obj_set_style_border_width(g_dialog, 2, 0);
+    lv_obj_set_style_border_color(g_dialog, C_BROWN, 0);
+    lv_obj_set_style_radius(g_dialog, 8, 0);
+    /* 对话框建在立绘之上，但文字再建在对话框之上 */
+    g_intent = mk_label(g_root, "", 14, 60, 212, C_ORANGE, 12);
+    g_msg    = mk_label(g_root, "", 14, 79, 212, C_CREAM, 12);
+    g_hint   = mk_label(g_root, "", 14, 98, 212, C_GOLD, 11);
+    g_line1  = mk_label(g_root, "", 14, 117, 212, C_WHITE, 12);
+    g_line2  = mk_label(g_root, "", 14, 136, 212, C_CREAM, 11);
 
-    /* 意图提示条 */
-    g_intent = mk_label(g_root, "", 10, 30, 220, C_ORANGE, 12);
-
-    /* 玩家/对手血条：底槽 + 填充 */
-    mk_panel(g_root, 8, 50, 224, 12, C_DARK);
-    g_bar_me = mk_panel(g_root, 9, 51, 0, 10, C_GREEN);
-    g_bar_foe = mk_panel(g_root, 9, 65, 0, 10, C_RED);
-    mk_panel(g_root, 8, 64, 224, 12, C_DARK);
-    lv_obj_move_to_index(g_bar_foe, lv_obj_get_index(mk_panel(g_root, 200, 63, 1, 1, C_DARK))); /* 占位保持层级 */
-    /* 重排：底槽2 在填充1 之下无妨，填充随后创建位于其上 */
-    g_num_me = mk_label(g_root, "你 0/45", 70, 48, 100, C_WHITE, 11);
-    g_num_foe = mk_label(g_root, "对手 0/60", 70, 62, 100, C_WHITE, 11);
-
-    /* 消息/线索区 */
-    g_msg = mk_label(g_root, "", 10, 80, 220, C_CREAM, 12);
-    g_hint = mk_label(g_root, "", 10, 100, 220, C_GOLD, 11);
-    g_line1 = mk_label(g_root, "", 10, 120, 220, C_WHITE, 12);
-    g_line2 = mk_label(g_root, "", 10, 138, 220, C_CREAM, 11);
-
-    /* 列表项卡片（最多 6 个，按屏幕布局定位；不同 phase 复用） */
+    /* 列表项卡片：图标34在上、名字居中、副标题在下，三行分离不再压字（卡高 62） */
     for (int i = 0; i < MAX_ITEMS; i++) {
-        lv_obj_t *card = mk_panel(g_root, 0, 0, 48, 48, C_PANEL);
+        lv_obj_t *card = mk_panel(g_root, 0, 0, 48, 78, C_PANEL);
         g_item[i] = card;
-        g_item_ico[i] = mk_img(card, NULL, 4, 2);
-        g_item_name[i] = mk_label(card, "", 0, 34, 48, C_WHITE, 10);
-        g_item_sub[i] = mk_label(card, "", 0, 46, 48, C_GRAY, 9);
+        g_item_ico[i] = mk_img(card, NULL, 7, 3);       /* 34x34 图标，水平居中 (48-34)/2=7 */
+        g_item_name[i] = mk_label(card, "", 0, 34, 48, C_WHITE, 11);
+        g_item_sub[i] = mk_label(card, "", 0, 54, 48, C_GRAY, 10);
         lv_obj_add_flag(card, LV_OBJ_FLAG_HIDDEN);
     }
     g_last_sel = -1;
 }
 
-/* ---------- 列表布局：把 N 个卡片摆成一行/网格 ---------- */
+/* ---------- 列表布局：把 N 个卡片摆成一行/网格（布局参数带影子，消闪烁）---------- */
 static void layout_items(int n, int y, bool grid2row) {
+    if (n == g_item_layout_n && y == g_item_layout_y && grid2row == g_item_layout_grid) return;
+    g_item_layout_n = n; g_item_layout_y = y; g_item_layout_grid = grid2row;
     for (int i = 0; i < MAX_ITEMS; i++) {
         bool show = (i < n);
         lv_obj_t *card = g_item[i];
@@ -495,8 +523,8 @@ static void layout_items(int n, int y, bool grid2row) {
             if (cols < 1) cols = 1;
             int cw = 220 / cols - 6;
             int x = 10 + col * (cw + 6);
-            lv_obj_set_size(card, cw, 48);
-            lv_obj_set_pos(card, x, y + row * 54);
+            lv_obj_set_size(card, cw, 78);
+            lv_obj_set_pos(card, x, y + row * 84);
             lv_obj_clear_flag(card, LV_OBJ_FLAG_HIDDEN);
         } else {
             lv_obj_add_flag(card, LV_OBJ_FLAG_HIDDEN);
@@ -519,6 +547,7 @@ static void refresh_sel(int sel) {
 
 /* ===================== 各屏刷新 ===================== */
 static void refresh_setup(void) {
+    set_dialog_h(62);
     g_art_shadow = -1; set_art(NULL, -100, -100);
     lv_obj_clear_flag(g_kanban, LV_OBJ_FLAG_HIDDEN);
     set_text(g_round, "选择对手");
@@ -532,18 +561,19 @@ static void refresh_setup(void) {
     set_text(g_line1, "");
     set_text(g_line2, "");
     set_text(g_num_me, ""); set_text(g_num_foe, "");
-    set_bar(g_bar_me, 0, 1); set_bar(g_bar_foe, 0, 1);
-    layout_items(4, 196, false);
+    set_bar_me(0, 1); set_bar_foe(0, 1);
+    layout_items(4, 190, false);
     for (int i = 0; i < 4; i++) {
-        lv_image_set_src(g_item_ico[i], FOE_FACE[i]);
+        set_item_ico(i, FOE_FACE[i]);
         set_text(g_item_name[i], FOES[i].name);
-        snprintf(buf, sizeof(buf), "%s %d", FOES[i].diff, FOES[i].max + star * 5);
+        snprintf(buf, sizeof(buf), "%d血", FOES[i].max + star * 5);
         set_text(g_item_sub[i], buf);
     }
     refresh_sel(G.sel);
 }
 
 static void refresh_play(void) {
+    set_dialog_h(106);
     /* 看板娘隐藏到屏外（切 1x1 语义：位置移走，尺寸保持内容） */
     lv_obj_add_flag(g_kanban, LV_OBJ_FLAG_HIDDEN);
     set_art(FOE_ART[G.foe][0], 46, 150);
@@ -562,12 +592,12 @@ static void refresh_play(void) {
     set_text(g_line2, "① 选 1 张牌（选完立刻吃菜）");
     snprintf(buf, sizeof(buf), "你 %d/%d", G.pFull, G.pMax); set_text(g_num_me, buf);
     snprintf(buf, sizeof(buf), "对手 %d/%d", G.aFull, G.aMax); set_text(g_num_foe, buf);
-    set_bar(g_bar_me, G.pFull, G.pMax);
-    set_bar(g_bar_foe, G.aFull, G.aMax);
-    layout_items(G.handN, 196, true);
+    set_bar_me(G.pFull, G.pMax);
+    set_bar_foe(G.aFull, G.aMax);
+    layout_items(G.handN, 190, true);
     for (int i = 0; i < G.handN; i++) {
         int k = G.hand[i];
-        lv_image_set_src(g_item_ico[i], CARDS[k].ico);
+        set_item_ico(i, CARDS[k].ico);
         set_text(g_item_name[i], CARDS[k].name);
         set_text(g_item_sub[i], CARDS[k].desc);
     }
@@ -575,6 +605,7 @@ static void refresh_play(void) {
 }
 
 static void refresh_choose(void) {
+    set_dialog_h(106);
     set_art(FOE_ART[G.foe][0], 46, 150);
     static char buf[80];
     snprintf(buf, sizeof(buf), "回合 %d/%d", G.round, MAX_ROUND); set_text(g_title, buf);
@@ -583,10 +614,10 @@ static void refresh_choose(void) {
     set_text(g_hint, "② 三选一吃菜 · 卖相骗人");
     set_text(g_line1, G.mirrorOn ? "看穿生效：已显示真实分数" : "线索：清汤往往最撑，红彤彤可能虚张");
     set_text(g_line2, "");
-    layout_items(3, 196, false);
+    layout_items(3, 190, false);
     for (int i = 0; i < 3; i++) {
         int di = G.dishes[i];
-        lv_image_set_src(g_item_ico[i], DISHES[di].ico);
+        set_item_ico(i, DISHES[di].ico);
         set_text(g_item_name[i], DISHES[di].name);
         if (G.mirrorOn) snprintf(buf, sizeof(buf), "%d 分", DISHES[di].pt);
         else snprintf(buf, sizeof(buf), "%s", DISHES[di].look);
@@ -596,6 +627,7 @@ static void refresh_choose(void) {
 }
 
 static void refresh_reveal(void) {
+    set_dialog_h(106);
     set_art(FOE_ART[G.foe][G.react >= 2 ? 1 : 0], 46, 150);
     static char buf[80];
     snprintf(buf, sizeof(buf), "回合 %d 揭晓", G.round); set_text(g_title, buf);
@@ -613,13 +645,14 @@ static void refresh_reveal(void) {
     if (G.fa_back > 0) set_text(g_line2, buf);
     snprintf(buf, sizeof(buf), "你 %d/%d   对手 %d/%d", G.pFull, G.pMax, G.aFull, G.aMax);
     set_text(g_num_me, buf); set_text(g_num_foe, "");
-    set_bar(g_bar_me, G.pFull, G.pMax);
-    set_bar(g_bar_foe, G.aFull, G.aMax);
-    layout_items(0, 196, false);
+    set_bar_me(G.pFull, G.pMax);
+    set_bar_foe(G.aFull, G.aMax);
+    layout_items(0, 190, false);
     refresh_sel(-1);
 }
 
 static void refresh_debuff(void) {
+    set_dialog_h(106);
     set_art(FOE_ART[G.foe][0], 46, 150);
     set_text(g_title, "挑食客人");
     set_text(g_intent, "每 3 回合一次");
@@ -628,25 +661,27 @@ static void refresh_debuff(void) {
     static char buf[48];
     snprintf(buf, sizeof(buf), "轮换点剩 %d", G.swap); set_text(g_line1, buf);
     set_text(g_line2, "");
-    layout_items(2, 196, false);
+    layout_items(2, 190, false);
     set_text(g_item_name[0], "硬吃"); set_text(g_item_sub[0], "你 +6 分");
     set_text(g_item_name[1], "躲掉");
     snprintf(buf, sizeof(buf), "花1轮换点(剩%d)", G.swap); set_text(g_item_sub[1], buf);
-    lv_image_set_src(g_item_ico[0], &gc_ico_meat_dsc);
-    lv_image_set_src(g_item_ico[1], &gc_ico_soup_dsc);
+    set_item_ico(0, &gc_ico_meat_dsc);
+    set_item_ico(1, &gc_ico_soup_dsc);
     refresh_sel(G.sel);
 }
 
 static void refresh_debuff_done(void) {
+    set_dialog_h(106);
     set_text(g_title, "事件结果");
     set_text(g_msg, G.eventMsg == 1 ? "花 1 轮换点躲过，干得漂亮" : "轮换点用完，只能硬吃 +6");
     set_text(g_hint, "OK 进入下一回合");
     set_text(g_line1, ""); set_text(g_line2, "");
-    layout_items(0, 196, false);
+    layout_items(0, 190, false);
     refresh_sel(-1);
 }
 
 static void refresh_over(void) {
+    set_dialog_h(106);
     settle_once();
     bool win = (G.winner == 1);
     set_art(FOE_ART[G.foe][2], 46, 130);  /* 得意脸 */
@@ -662,8 +697,8 @@ static void refresh_over(void) {
     set_text(g_line1, "OK 换对手 / 再来");
     set_text(g_line2, "");
     set_text(g_num_me, ""); set_text(g_num_foe, "");
-    set_bar(g_bar_me, 0, 1); set_bar(g_bar_foe, 0, 1);
-    layout_items(0, 196, false);
+    set_bar_me(0, 1); set_bar_foe(0, 1);
+    layout_items(0, 190, false);
     refresh_sel(-1);
 }
 
