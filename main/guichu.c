@@ -229,6 +229,9 @@ static int choose_intent(void) {
 }
 
 static void new_round(void) {
+    /* 每回合随机发 1~3 张技能（对齐试玩 draw 模式）：回合开始重发、用完不补 */
+    G.handN = 1 + rnd(3);
+    for (int i = 0; i < G.handN; i++) G.hand[i] = pick_card();
     pick_dishes();
     G.usedCard = -1; G.mirrorOn = G.kissOn = G.dumpOn = 0;
     G.intent = choose_intent();
@@ -244,9 +247,7 @@ static void new_game(int foe) {
     G.aMax = FOES[foe].max + star * 5;
     G.swap = 2 + star;
     G.round = 1;
-    int startN = 4 + star / 2; if (startN > 6) startN = 6;
-    for (int i = 0; i < startN; i++) G.hand[i] = pick_card();
-    G.handN = startN;
+    /* 手牌由 new_round() 每回合随机发 1~3 张 */
     new_round();
 }
 
@@ -318,7 +319,6 @@ static void choose_dish(int idx) {
     G.pFull += selfGain - DIGEST;
     if (G.pFull < 0) G.pFull = 0;
     if (G.pFull > G.pMax) G.pFull = G.pMax;
-    if (G.handN < 6) G.hand[G.handN++] = pick_card();
 
     G.r_pt = dpt; G.r_amt = amt; G.r_self = selfGain; G.r_trans = transfer;
     G.r_kiss = G.kissOn; G.r_dump = G.dumpOn; G.r_dish = di;
