@@ -43,10 +43,10 @@ ALPHA = [
 
 # 头像：不透明圆形裁切区，RGB565A8（保留圆外透明）
 FACES = [
-    ("gc_face_huan", "face_huan.png", 52, 52, SRC),
-    ("gc_face_huo",  "face_huo.png",  52, 52, SRC),
-    ("gc_face_tang", "face_tang.png", 52, 52, SRC),
-    ("gc_face_hua",  "face_hua.png",  52, 52, SRC),
+    ("gc_face_huan", "face_huan.png", 40, 40, SRC),
+    ("gc_face_huo",  "face_huo.png",  40, 40, SRC),
+    ("gc_face_tang", "face_tang.png", 40, 40, SRC),
+    ("gc_face_hua",  "face_hua.png",  40, 40, SRC),
 ]
 
 # 图标：RGB565A8，40x40（选中牌 38、菜 34，统一 40 留余量）

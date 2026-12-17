@@ -53,10 +53,28 @@ static uint32_t now_ms(void) {
 #define C_GRAY   lv_color_make(150, 130, 110)
 #define C_BROWN  lv_color_make(120, 84, 48)
 
-/* 中文字体（与钓鱼/宠物共用子集字库，SRC_FILES 已含本文件） */
+/* 中文字体：16px 用于标题/名字，12px 用于正文长文案（硬性防出框） */
 LV_FONT_DECLARE(fishing_cjk_16);
+LV_FONT_DECLARE(fishing_cjk_12);
 static void use_cjk(lv_obj_t *o) {
     lv_obj_set_style_text_font(o, &fishing_cjk_16, LV_PART_MAIN | LV_STATE_DEFAULT);
+}
+
+/* 按框宽硬性截断中文行：超长文案宁可省略也不出框（用户硬性要求：严禁出框）。
+   max_chars 按可用宽度/字宽算好传入；返回静态缓冲，调用后立刻 set_text 复制。 */
+static const char *fit_line(const char *s, int max_chars) {
+    static char fb[4][64];           /* 4 路轮转（配 &3），供同一帧多行 snprintf 使用 */
+    static int slot = 0;
+    char *dst = fb[slot++ & 3];      /* &3 结果 0..3，与 fb[4] 对应，绝不越界 */
+    int n = 0;
+    const unsigned char *p = (const unsigned char *)s;
+    while (*p && n < max_chars) {
+        int clen = (*p >= 0xE0) ? 3 : ((*p & 0xE0) == 0xC0) ? 2 : 1;
+        if (clen > 1 && p[clen - 1]) { for (int k = 0; k < clen; k++) dst[n++] = (char)*p++; }
+        else dst[n++] = (char)*p++;
+    }
+    dst[n] = 0;
+    return dst;
 }
 
 /* ===================== V9 玩法常量（逐项对齐试玩版） ===================== */
@@ -384,8 +402,10 @@ static lv_obj_t *mk_label(lv_obj_t *parent, const char *txt, int x, int y,
     if (w > 0) lv_obj_set_width(l, w);
     use_cjk(l);
     lv_obj_set_style_text_color(l, color, 0);
-    lv_obj_set_style_text_font(l, font_size >= 16 ? &fishing_cjk_16 : &fishing_cjk_16, 0);
-    if (font_size < 16) lv_obj_set_style_text_font(l, &fishing_cjk_16, 0);
+    /* 字号真正生效：>=16 用大字（标题/名字），<16 用 12px 小字（正文防出框） */
+    lv_obj_set_style_text_font(l, font_size >= 16 ? &fishing_cjk_16 : &fishing_cjk_12, 0);
+    /* 长文本自动换行，配合 fit_line 截断，双保险绝不冲出框宽 */
+    lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
     return l;
 }
@@ -501,9 +521,9 @@ static void build_ui(void) {
     for (int i = 0; i < MAX_ITEMS; i++) {
         lv_obj_t *card = mk_panel(g_root, 0, 0, 48, 78, C_PANEL);
         g_item[i] = card;
-        g_item_ico[i] = mk_img(card, NULL, 7, 3);       /* 34x34 图标，水平居中 (48-34)/2=7 */
-        g_item_name[i] = mk_label(card, "", 0, 34, 48, C_WHITE, 11);
-        g_item_sub[i] = mk_label(card, "", 0, 54, 48, C_GRAY, 10);
+        g_item_ico[i] = mk_img(card, NULL, 4, 2);       /* 34x34 图标，水平居中 (48-34)/2=7 */
+        g_item_name[i] = mk_label(card, "", 0, 44, 48, C_GOLD, 16);
+        g_item_sub[i] = mk_label(card, "", 0, 62, 48, C_CREAM, 12);
         lv_obj_add_flag(card, LV_OBJ_FLAG_HIDDEN);
     }
     g_last_sel = -1;
@@ -523,8 +543,12 @@ static void layout_items(int n, int y, bool grid2row) {
             if (cols < 1) cols = 1;
             int cw = 220 / cols - 6;
             int x = 10 + col * (cw + 6);
-            lv_obj_set_size(card, cw, 78);
-            lv_obj_set_pos(card, x, y + row * 84);
+            int ch = grid2row ? 66 : 78;
+            lv_obj_set_size(card, cw, ch);
+            lv_obj_set_pos(card, x, y + row * (grid2row ? 70 : 84));
+            /* 图标(40px)按卡片宽度水平居中，解决头像大小不一/不对中 */
+            int ico_x = (cw - 40) / 2; if (ico_x < 0) ico_x = 0;
+            if (g_item_ico[i]) lv_obj_set_pos(g_item_ico[i], ico_x, 4);
             lv_obj_clear_flag(card, LV_OBJ_FLAG_HIDDEN);
         } else {
             lv_obj_add_flag(card, LV_OBJ_FLAG_HIDDEN);
@@ -554,10 +578,10 @@ static void refresh_setup(void) {
     set_text(g_title, "鬼 厨 擂 台");
     int star = load_star();
     static char buf[64];
-    snprintf(buf, sizeof(buf), "当前 ★%d · 你极限 %d", star, HUMAN_BASE + star * 5);
-    set_text(g_intent, buf);
+    snprintf(buf, sizeof(buf), "当前★%d 你极限%d", star, HUMAN_BASE + star * 5);
+    set_text(g_intent, fit_line(buf, 17));
     set_text(g_msg, "今晚挑战哪位鬼厨？");
-    set_text(g_hint, "越往右越不好惹 · 赢一局双方一起升星");
+    set_text(g_hint, fit_line("越往右越难惹 · 赢一局双升星", 17));
     set_text(g_line1, "");
     set_text(g_line2, "");
     set_text(g_num_me, ""); set_text(g_num_foe, "");
@@ -582,24 +606,29 @@ static void refresh_play(void) {
     snprintf(buf, sizeof(buf), "%d/%d", G.round, MAX_ROUND); set_text(g_title, buf);
     set_text(g_intent, "对手这回合要：");
     snprintf(buf, sizeof(buf), "%s — %s", INTENTS[G.intent].name, INTENTS[G.intent].hint);
-    set_text(g_msg, buf);
+    set_text(g_msg, fit_line(buf, 17));
     if (show_advice()) {
         static const char *adv[3] = { "建议用「醉吻」反击猛吃", "建议用「砸杯」挡甩锅", "建议用「清口」稳住" };
-        set_text(g_hint, adv[G.intent]);
+        set_text(g_hint, fit_line(adv[G.intent], 17));
     } else set_text(g_hint, "看准意图，只选 1 张牌");
-    snprintf(buf, sizeof(buf), "你 %d/%d   对手 %d/%d", G.pFull, G.pMax, G.aFull, G.aMax);
-    set_text(g_line1, buf);
-    set_text(g_line2, "① 选 1 张牌（选完立刻吃菜）");
+    snprintf(buf, sizeof(buf), "你 %d/%d 对手 %d/%d", G.pFull, G.pMax, G.aFull, G.aMax);
+    set_text(g_line1, fit_line(buf, 17));
+    /* 选中牌的实时介绍放对话框，解决卡片副标题太窄放不下的问题 */
+    if (G.handN > 0 && G.sel >= 0 && G.sel < G.handN) {
+        const card_t *c = &CARDS[G.hand[G.sel]];
+        snprintf(buf, sizeof(buf), "%s：%s", c->name, c->desc);
+        set_text(g_line2, fit_line(buf, 17));
+    } else set_text(g_line2, "① 选 1 张牌");
     snprintf(buf, sizeof(buf), "你 %d/%d", G.pFull, G.pMax); set_text(g_num_me, buf);
     snprintf(buf, sizeof(buf), "对手 %d/%d", G.aFull, G.aMax); set_text(g_num_foe, buf);
     set_bar_me(G.pFull, G.pMax);
     set_bar_foe(G.aFull, G.aMax);
-    layout_items(G.handN, 190, true);
+    layout_items(G.handN, 174, true);
     for (int i = 0; i < G.handN; i++) {
         int k = G.hand[i];
         set_item_ico(i, CARDS[k].ico);
         set_text(g_item_name[i], CARDS[k].name);
-        set_text(g_item_sub[i], CARDS[k].desc);
+        set_text(g_item_sub[i], "");
     }
     refresh_sel(G.sel);
 }
@@ -612,15 +641,15 @@ static void refresh_choose(void) {
     set_text(g_intent, "本回合用牌：");
     set_text(g_msg, G.usedCard >= 0 ? CARDS[G.usedCard].name : "不用牌");
     set_text(g_hint, "② 三选一吃菜 · 卖相骗人");
-    set_text(g_line1, G.mirrorOn ? "看穿生效：已显示真实分数" : "线索：清汤往往最撑，红彤彤可能虚张");
+    set_text(g_line1, fit_line(G.mirrorOn ? "看穿生效：已显示真实分数" : "线索：清汤常最撑，红的可能虚张", 17));
     set_text(g_line2, "");
     layout_items(3, 190, false);
     for (int i = 0; i < 3; i++) {
         int di = G.dishes[i];
         set_item_ico(i, DISHES[di].ico);
-        set_text(g_item_name[i], DISHES[di].name);
-        if (G.mirrorOn) snprintf(buf, sizeof(buf), "%d 分", DISHES[di].pt);
-        else snprintf(buf, sizeof(buf), "%s", DISHES[di].look);
+        set_text(g_item_name[i], fit_line(DISHES[di].name, 3));
+        if (G.mirrorOn) snprintf(buf, sizeof(buf), "%d分", DISHES[di].pt);
+        else snprintf(buf, sizeof(buf), "%s", fit_line(DISHES[di].look, 4));
         set_text(g_item_sub[i], buf);
     }
     refresh_sel(G.sel);
@@ -634,12 +663,12 @@ static void refresh_reveal(void) {
     set_text(g_intent, "③ 揭晓");
     snprintf(buf, sizeof(buf), "你选「%s」真实 %d 分%s", DISHES[G.r_dish].name,
              G.r_pt, G.r_kiss ? " ×2" : "");
-    set_text(g_msg, buf);
+    set_text(g_msg, fit_line(buf, 17));
     snprintf(buf, sizeof(buf), "你自涨 +%d / 甩给对手 +%d", G.r_self, G.r_trans);
-    set_text(g_hint, buf);
-    snprintf(buf, sizeof(buf), "对手「%s」吃「%s」%d分，自涨+%d",
-             INTENTS[G.fa_intent].name, DISHES[G.fa_dish].name, G.fa_pt, G.fa_self);
-    set_text(g_line1, buf);
+    set_text(g_hint, fit_line(buf, 17));
+    snprintf(buf, sizeof(buf), "对手吃「%s」%d分 自涨+%d",
+             DISHES[G.fa_dish].name, G.fa_pt, G.fa_self);
+    set_text(g_line1, fit_line(buf, 17));
     if (G.fa_back > 0) snprintf(buf, sizeof(buf), "它甩回给你 +%d！", G.fa_back);
     else set_text(g_line2, "它没甩回来"), buf[0] = 0;
     if (G.fa_back > 0) set_text(g_line2, buf);
@@ -657,14 +686,14 @@ static void refresh_debuff(void) {
     set_text(g_title, "挑食客人");
     set_text(g_intent, "每 3 回合一次");
     set_text(g_msg, "客人非要点一道超撑的菜");
-    set_text(g_hint, "硬吃 +6 分，或花 1 点轮换点躲掉");
+    set_text(g_hint, "硬吃+6分 或花1轮换点躲");
     static char buf[48];
-    snprintf(buf, sizeof(buf), "轮换点剩 %d", G.swap); set_text(g_line1, buf);
+    snprintf(buf, sizeof(buf), "轮换点剩%d", G.swap); set_text(g_line1, fit_line(buf, 17));
     set_text(g_line2, "");
     layout_items(2, 190, false);
     set_text(g_item_name[0], "硬吃"); set_text(g_item_sub[0], "你 +6 分");
     set_text(g_item_name[1], "躲掉");
-    snprintf(buf, sizeof(buf), "花1轮换点(剩%d)", G.swap); set_text(g_item_sub[1], buf);
+    snprintf(buf, sizeof(buf), "剩%d点", G.swap); set_text(g_item_sub[1], buf);
     set_item_ico(0, &gc_ico_meat_dsc);
     set_item_ico(1, &gc_ico_soup_dsc);
     refresh_sel(G.sel);
@@ -673,7 +702,7 @@ static void refresh_debuff(void) {
 static void refresh_debuff_done(void) {
     set_dialog_h(106);
     set_text(g_title, "事件结果");
-    set_text(g_msg, G.eventMsg == 1 ? "花 1 轮换点躲过，干得漂亮" : "轮换点用完，只能硬吃 +6");
+    set_text(g_msg, G.eventMsg == 1 ? "躲过，干得漂亮" : "只能硬吃 +6");
     set_text(g_hint, "OK 进入下一回合");
     set_text(g_line1, ""); set_text(g_line2, "");
     layout_items(0, 190, false);
@@ -688,12 +717,12 @@ static void refresh_over(void) {
     static char buf[96];
     set_text(g_title, win ? "你赢了！" : "你撑倒了…");
     set_text(g_intent, win ? "把鬼厨撑饱了" : "再来一把");
-    snprintf(buf, sizeof(buf), "本局 你 %d/%d · %s %d/%d · %d回合",
+    snprintf(buf, sizeof(buf), "你%d/%d %s%d/%d %d回合",
              G.pFull, G.pMax, FOES[G.foe].name, G.aFull, G.aMax, G.round);
-    set_text(g_msg, buf);
-    if (win) snprintf(buf, sizeof(buf), "★ 升到 %d 星：你极限 +5，对手血 +5、更凶", G.newStar);
+    set_text(g_msg, fit_line(buf, 17));
+    if (win) snprintf(buf, sizeof(buf), "★升%d星：极限+5 对手更凶", G.newStar);
     else snprintf(buf, sizeof(buf), "小口吃、多甩锅，看准破绽再下手");
-    set_text(g_hint, buf);
+    set_text(g_hint, fit_line(buf, 17));
     set_text(g_line1, "OK 换对手 / 再来");
     set_text(g_line2, "");
     set_text(g_num_me, ""); set_text(g_num_foe, "");
@@ -726,27 +755,44 @@ static int item_count(void) {
     }
 }
 
+/* 按键节流：同一键 130ms 内只认一次，避免轻碰连跳、给操作过渡感 */
+#define KEY_DEBOUNCE_MS 130
+static uint32_t g_last_key_ms = 0;
+static bsp_btn_t g_last_key_btn = (bsp_btn_t)-1;
+
 static void handle_btn(bsp_btn_t btn, bsp_btn_ev_t ev) {
-    if (ev == BSP_BTN_CLICK || ev == BSP_BTN_PRESS) {
-        int n = item_count();
-        if (btn == BSP_BTN_UP) {
-            if (n > 0) { G.sel--; if (G.sel < 0) G.sel = n - 1; }
-        } else if (btn == BSP_BTN_DOWN) {
-            if (n > 0) { G.sel++; if (G.sel >= n) G.sel = 0; }
-        } else if (btn == BSP_BTN_OK) {
-            switch (G.phase) {
-                case PH_SETUP:       new_game(G.sel);                    break;
-                case PH_PLAY:        use_card(G.sel);                     break;
-                case PH_CHOOSE:      choose_dish(G.sel);                  break;
-                case PH_REVEAL:      after_reveal();                      break;
-                case PH_DEBUFF:      handle_debuff(G.sel == 1 ? 1 : 0);   break;
-                case PH_DEBUFF_DONE: after_debuff();                      break;
-                case PH_OVER:        G.phase = PH_SETUP; G.sel = 0;       break;
-                default: break;
-            }
+    /* 长按 = 中途返回：游戏中回选对手屏（选对手屏/结算屏长按无效） */
+    if (ev == BSP_BTN_LONG) {
+        if (G.phase != PH_SETUP && G.phase != PH_OVER) {
+            G.phase = PH_SETUP; G.sel = 0;
+            render_current();
         }
-        render_current();
+        return;
     }
+    /* 只认单击，彻底忽略 PRESS（PRESS+CLICK 双事件曾导致点一下跳 2 格） */
+    if (ev != BSP_BTN_CLICK) return;
+    uint32_t t = now_ms();
+    if (btn == g_last_key_btn && (uint32_t)(t - g_last_key_ms) < KEY_DEBOUNCE_MS) return;
+    g_last_key_btn = btn; g_last_key_ms = t;
+
+    int n = item_count();
+    if (btn == BSP_BTN_UP) {
+        if (n > 0) { G.sel--; if (G.sel < 0) G.sel = n - 1; }
+    } else if (btn == BSP_BTN_DOWN) {
+        if (n > 0) { G.sel++; if (G.sel >= n) G.sel = 0; }
+    } else if (btn == BSP_BTN_OK) {
+        switch (G.phase) {
+            case PH_SETUP:       new_game(G.sel);                    break;
+            case PH_PLAY:        use_card(G.sel);                     break;
+            case PH_CHOOSE:      choose_dish(G.sel);                  break;
+            case PH_REVEAL:      after_reveal();                      break;
+            case PH_DEBUFF:      handle_debuff(G.sel == 1 ? 1 : 0);   break;
+            case PH_DEBUFF_DONE: after_debuff();                      break;
+            case PH_OVER:        G.phase = PH_SETUP; G.sel = 0;       break;
+            default: break;
+        }
+    }
+    render_current();
 }
 
 void guichu_on_key(bsp_btn_t btn, bsp_btn_ev_t ev, void *user) {
