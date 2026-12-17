@@ -58,6 +58,7 @@ ICON_NAMES = [
     ("gc_ico_chili",  "ico魔鬼椒_透明.png"),
     ("gc_ico_soup",   "ico清汤_透明.png"),
     ("gc_ico_meat",   "ico红烧肉_透明.png"),
+    ("gc_ico_chicken","ico炸鸡_透明.png"),   # 黄金炸鸡专属，避免与红烧肉图标重复
     ("gc_ico_trophy", "ico奖杯_透明.png"),
     ("gc_ico_star",   "ico升星_透明.png"),
     ("gc_ico_limit",  "ico极限_透明.png"),

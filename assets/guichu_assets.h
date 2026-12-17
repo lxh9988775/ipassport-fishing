@@ -28,6 +28,7 @@ extern const lv_image_dsc_t gc_ico_heal_dsc;
 extern const lv_image_dsc_t gc_ico_chili_dsc;
 extern const lv_image_dsc_t gc_ico_soup_dsc;
 extern const lv_image_dsc_t gc_ico_meat_dsc;
+extern const lv_image_dsc_t gc_ico_chicken_dsc;
 extern const lv_image_dsc_t gc_ico_trophy_dsc;
 extern const lv_image_dsc_t gc_ico_star_dsc;
 extern const lv_image_dsc_t gc_ico_limit_dsc;

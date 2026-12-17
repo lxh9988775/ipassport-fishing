@@ -61,17 +61,28 @@ static void use_cjk(lv_obj_t *o) {
 }
 
 /* 按框宽硬性截断中文行：超长文案宁可省略也不出框（用户硬性要求：严禁出框）。
-   max_chars 按可用宽度/字宽算好传入；返回静态缓冲，调用后立刻 set_text 复制。 */
+   max_chars = 允许的【字符数】(1汉字=1字符, 1ASCII=1字符)，不是字节数！
+   真机血泪：旧版按字节截断，17字节≈5汉字，把"建议用醉吻反击猛吃"砍成"建议用醉吻"。
+   返回静态缓冲，调用后立刻 set_text 复制。 */
 static const char *fit_line(const char *s, int max_chars) {
-    static char fb[4][64];           /* 4 路轮转（配 &3），供同一帧多行 snprintf 使用 */
+    static char fb[4][72];           /* 4 路轮转（配 &3），供同一帧多行 snprintf 使用 */
     static int slot = 0;
     char *dst = fb[slot++ & 3];      /* &3 结果 0..3，与 fb[4] 对应，绝不越界 */
-    int n = 0;
+    int n = 0;                       /* 已写字节数 */
+    int chars = 0;                   /* 已写字符数 */
     const unsigned char *p = (const unsigned char *)s;
-    while (*p && n < max_chars) {
-        int clen = (*p >= 0xE0) ? 3 : ((*p & 0xE0) == 0xC0) ? 2 : 1;
-        if (clen > 1 && p[clen - 1]) { for (int k = 0; k < clen; k++) dst[n++] = (char)*p++; }
-        else dst[n++] = (char)*p++;
+    while (*p && chars < max_chars && n < (int)sizeof(fb[0]) - 4) {
+        int clen = (*p >= 0xF0) ? 4 : (*p >= 0xE0) ? 3 : ((*p & 0xE0) == 0xC0) ? 2 : 1;
+        /* 只拷贝完整的多字节字符，避免截断半个汉字出乱码 */
+        if (clen > 1) {
+            int k;
+            for (k = 0; k < clen && p[k]; k++) { /* 探测剩余字节是否够 */ }
+            if (k < clen) break;
+            for (int j = 0; j < clen; j++) dst[n++] = (char)*p++;
+        } else {
+            dst[n++] = (char)*p++;
+        }
+        chars++;
     }
     dst[n] = 0;
     return dst;
@@ -94,10 +105,10 @@ static const foe_t FOES[4] = {
 /* 菜：分数 / 名字 / 卖相线索 / 图标 */
 typedef struct { int pt; const char *name; const char *look; const lv_image_dsc_t *ico; } dish_t;
 static const dish_t DISHES[4] = {
-    { 3, "魔鬼椒炒饭", "通红冒烟·吓人", &gc_ico_chili_dsc },
-    { 6, "黄金炸鸡",   "正常金黄",     &gc_ico_meat_dsc  },
-    { 9, "清汤寡水面", "清清淡淡",     &gc_ico_soup_dsc  },
-    {11, "巨无霸肉山", "堆得老高",     &gc_ico_meat_dsc  },
+    { 3, "魔鬼椒炒饭", "通红吓人",     &gc_ico_chili_dsc   },
+    { 6, "黄金炸鸡",   "正常金黄",     &gc_ico_chicken_dsc },  /* 专属炸鸡图标，不再与肉山重复 */
+    { 9, "清汤寡水面", "清清淡淡",     &gc_ico_soup_dsc    },
+    {11, "巨无霸肉山", "堆得老高",     &gc_ico_meat_dsc    },
 };
 
 /* 牌：名字 / 说明 / 图标 */
@@ -387,6 +398,7 @@ static lv_obj_t *g_item_ico[MAX_ITEMS]  = {0};
 static int g_last_sel = -1;          /* 选中态影子 */
 /* 防闪烁影子：图标资源 / 布局参数 / 血条宽度，值不变就完全不碰 LVGL（铁律2） */
 static const lv_image_dsc_t *g_item_ico_shadow[MAX_ITEMS] = {0};
+static int g_item_name_fs_shadow[MAX_ITEMS] = {0};  /* 名字字号影子(12/16)，值不变不刷 */
 static int g_item_layout_n = -1, g_item_layout_y = -1;
 static bool g_item_layout_grid = false;
 static int g_bar_shadow_me = -1, g_bar_shadow_foe = -1;
@@ -473,6 +485,15 @@ static void set_item_ico(int i, const lv_image_dsc_t *src) {
     lv_image_set_src(g_item_ico[i], src);
 }
 
+/* 名字字号：食物名5字需12px才放得全，其余屏用16px；值不变完全不碰LVGL（铁律2） */
+static void set_item_name_font(int i, int font_size) {
+    if (i < 0 || i >= MAX_ITEMS || !g_item_name[i]) return;
+    if (g_item_name_fs_shadow[i] == font_size) return;
+    g_item_name_fs_shadow[i] = font_size;
+    lv_obj_set_style_text_font(g_item_name[i],
+                               font_size >= 16 ? &fishing_cjk_16 : &fishing_cjk_12, 0);
+}
+
 /* ===================== 屏幕构建（只建一次，之后只改文本/图标/选中态） ===================== */
 static void build_ui(void) {
     g_root = lv_obj_create(lv_screen_active());
@@ -549,6 +570,9 @@ static void layout_items(int n, int y, bool grid2row) {
             /* 图标(40px)按卡片宽度水平居中，解决头像大小不一/不对中 */
             int ico_x = (cw - 40) / 2; if (ico_x < 0) ico_x = 0;
             if (g_item_ico[i]) lv_obj_set_pos(g_item_ico[i], ico_x, 4);
+            /* 名字/副标题盒宽必须=卡片宽且x=0，否则ALIGN_CENTER在旧48px盒里居中→整体偏左 */
+            if (g_item_name[i]) { lv_obj_set_width(g_item_name[i], cw); lv_obj_set_x(g_item_name[i], 0); set_item_name_font(i, 16); }
+            if (g_item_sub[i])  { lv_obj_set_width(g_item_sub[i], cw);  lv_obj_set_x(g_item_sub[i], 0); }
             lv_obj_clear_flag(card, LV_OBJ_FLAG_HIDDEN);
         } else {
             lv_obj_add_flag(card, LV_OBJ_FLAG_HIDDEN);
@@ -647,9 +671,11 @@ static void refresh_choose(void) {
     for (int i = 0; i < 3; i++) {
         int di = G.dishes[i];
         set_item_ico(i, DISHES[di].ico);
-        set_text(g_item_name[i], fit_line(DISHES[di].name, 3));
+        /* 菜名5字必须12px才放得全（16px只放4字），字号在layout之后覆盖生效 */
+        set_item_name_font(i, 12);
+        set_text(g_item_name[i], fit_line(DISHES[di].name, 5));
         if (G.mirrorOn) snprintf(buf, sizeof(buf), "%d分", DISHES[di].pt);
-        else snprintf(buf, sizeof(buf), "%s", fit_line(DISHES[di].look, 4));
+        else snprintf(buf, sizeof(buf), "%s", fit_line(DISHES[di].look, 5));
         set_text(g_item_sub[i], buf);
     }
     refresh_sel(G.sel);
