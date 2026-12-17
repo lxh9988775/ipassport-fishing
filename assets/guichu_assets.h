@@ -4,6 +4,7 @@
 #include "lvgl.h"
 
 extern const lv_image_dsc_t gc_bg_dsc;
+extern const lv_image_dsc_t gc_cover_dsc;
 extern const lv_image_dsc_t gc_hero_stand_dsc;
 extern const lv_image_dsc_t gc_hero_puff_dsc;
 extern const lv_image_dsc_t gc_hero_smug_dsc;
@@ -33,5 +34,8 @@ extern const lv_image_dsc_t gc_ico_trophy_dsc;
 extern const lv_image_dsc_t gc_ico_star_dsc;
 extern const lv_image_dsc_t gc_ico_limit_dsc;
 extern const lv_image_dsc_t gc_ico_fierce_dsc;
+extern const lv_image_dsc_t gc_set_blackout_dsc;
+extern const lv_image_dsc_t gc_set_volume_dsc;
+extern const lv_image_dsc_t gc_set_bright_dsc;
 
 #endif

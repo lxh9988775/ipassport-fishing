@@ -31,6 +31,7 @@
 #include "lvgl.h"
 #include "bsp_display.h"
 #include "bsp_button.h"
+#include "guichu_audio.h"
 #include "../assets/guichu_assets.h"
 
 /* ===================== 基础常量 ===================== */
@@ -151,9 +152,12 @@ static const lv_image_dsc_t *const FOE_FACE[4] = {
     &gc_face_huan_dsc, &gc_face_huo_dsc, &gc_face_tang_dsc, &gc_face_hua_dsc,
 };
 
-/* ===================== 存档（NVS，仅 1 字节星级） ===================== */
+/* ===================== 存档（NVS：星级 + 设置） ===================== */
 #define NVS_NS "guichu"
 #define NVS_K_STAR "star"
+#define NVS_K_SCREEN "screen"    // 自动黑屏开关 0/1
+#define NVS_K_VOL    "vol"       // 音量 0..100
+#define NVS_K_BL     "bl"        // 亮度 0..100
 static int load_star(void) {
     nvs_handle_t h;
     if (nvs_open(NVS_NS, NVS_READONLY, &h) != ESP_OK) return 0;
@@ -170,6 +174,37 @@ static void save_star(int star) {
     nvs_close(h);
 }
 
+/* 设置项：默认 黑屏开/音量70/亮度80。带影子，写在改动时。 */
+typedef struct {
+    int screen_off;   // 1=10秒自动黑屏
+    int volume;       // 0..100
+    int brightness;   // 0..100
+} settings_t;
+static settings_t G_SET = { 1, 70, 80 };
+
+static void settings_load(void) {
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READONLY, &h) != ESP_OK) return;
+    uint8_t v;
+    if (nvs_get_u8(h, NVS_K_SCREEN, &v) == ESP_OK) G_SET.screen_off = v ? 1 : 0;
+    if (nvs_get_u8(h, NVS_K_VOL, &v) == ESP_OK)    G_SET.volume = (int)v;
+    if (nvs_get_u8(h, NVS_K_BL, &v) == ESP_OK)     G_SET.brightness = (int)v;
+    nvs_close(h);
+}
+static void settings_save(void) {
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) return;
+    nvs_set_u8(h, NVS_K_SCREEN, (uint8_t)G_SET.screen_off);
+    nvs_set_u8(h, NVS_K_VOL, (uint8_t)G_SET.volume);
+    nvs_set_u8(h, NVS_K_BL, (uint8_t)G_SET.brightness);
+    nvs_commit(h);
+    nvs_close(h);
+}
+static void settings_apply(void) {
+    bsp_display_backlight((uint8_t)G_SET.brightness);
+    guichu_audio_set_volume(G_SET.volume);
+}
+
 /* ===================== 随机数（xorshift，开局种子取 tick） ===================== */
 static uint32_t g_rng = 0x9e3779b9u;
 static int rnd(int n) {
@@ -179,7 +214,9 @@ static int rnd(int n) {
 
 /* ===================== 游戏状态机（对齐 V9 的 S 对象） ===================== */
 typedef enum {
-    PH_SETUP = 0,   /* 选对手 */
+    PH_BOOT = 0,    /* 封面：开始游戏 / 设置 */
+    PH_SETTINGS,    /* 设置：黑屏/音量/亮度 */
+    PH_SETUP,       /* 选对手 */
     PH_PLAY,        /* 看意图 + 选 1 张牌 */
     PH_CHOOSE,      /* 三选一吃菜 */
     PH_REVEAL,      /* 揭晓 */
@@ -187,6 +224,8 @@ typedef enum {
     PH_DEBUFF_DONE, /* 事件结果 */
     PH_OVER,        /* 结算 */
 } phase_t;
+/* 设置页编辑子状态：-1=选项目，0=黑屏 1=音量 2=亮度 */
+static int g_set_edit = -1;
 
 typedef struct {
     int phase;
@@ -263,6 +302,7 @@ static void new_game(int foe) {
     G.aMax = FOES[foe].max + star * 5;
     G.swap = 2 + star;
     G.round = 1;
+    guichu_audio_voice(foe);    // 对手开场白配音
     /* 手牌由 new_round() 每回合随机发 1~3 张 */
     new_round();
 }
@@ -292,8 +332,8 @@ static void skip_card(void) {
 }
 
 static int check_win(void) {
-    if (G.pFull >= G.pMax) { G.winner = 0; G.phase = PH_OVER; return 1; }
-    if (G.aFull >= G.aMax) { G.winner = 1; G.phase = PH_OVER; return 1; }
+    if (G.pFull >= G.pMax) { G.winner = 0; G.phase = PH_OVER; guichu_audio_sfx(GC_SFX_LOSE); return 1; }
+    if (G.aFull >= G.aMax) { G.winner = 1; G.phase = PH_OVER; guichu_audio_sfx(GC_SFX_WIN);  return 1; }
     return 0;
 }
 
@@ -333,6 +373,7 @@ static void foe_turn(int transfer) {
 
 static void choose_dish(int idx) {
     if (G.phase != PH_CHOOSE || idx < 0 || idx >= 3) return;
+    guichu_audio_sfx(GC_SFX_EAT);
     int di = G.dishes[idx];
     int dpt = DISHES[di].pt;
     int amt = G.kissOn ? dpt * 2 : dpt;
@@ -401,6 +442,11 @@ static lv_obj_t *g_bg = NULL;        /* 全屏底图（沉底） */
 static lv_obj_t *g_art = NULL;       /* 对手立绘/表情 */
 static lv_obj_t *g_kanban = NULL;    /* 选对手屏看板娘 */
 static int g_art_shadow = -1;        /* 立绘当前资源影子，防止重复 set_src */
+/* V11 封面：整屏封面图（最后创建=天然置顶）+ 两枚选中描边框。
+   封面图显示时不透明，盖住下面所有常规控件；隐藏时游戏界面原样露出。 */
+static lv_obj_t *g_cover = NULL;
+static lv_obj_t *g_cover_hl[2] = { NULL, NULL };
+static int g_cover_sel_shadow = -1;  /* 封面选中框影子：值不变不碰 LVGL */
 
 /* 文本标签（复用，不重建） */
 static lv_obj_t *g_title = NULL;
@@ -573,6 +619,51 @@ static void build_ui(void) {
         lv_obj_add_flag(card, LV_OBJ_FLAG_HIDDEN);
     }
     g_last_sel = -1;
+
+    /* ===== V11 封面层：整屏封面图 + 两枚选中描边框。必须最后创建（天然置顶）=====
+       封面图不透明，显示时盖住上面所有控件；隐藏时游戏界面原样露出。
+       两枚描边框叠在封面图底部两个按钮上，随 G.sel 移动，保留三键交互。 */
+    g_cover = lv_img_create(g_root);
+    lv_img_set_src(g_cover, &gc_cover_dsc);
+    lv_obj_set_pos(g_cover, 0, 0);
+    for (int i = 0; i < 2; i++) {
+        g_cover_hl[i] = lv_obj_create(g_root);
+        lv_obj_set_size(g_cover_hl[i], 108, 44);
+        /* 左键 x=12..116 / 右键 x=124..228，框外扩 2px */
+        lv_obj_set_pos(g_cover_hl[i], i == 0 ? 10 : 122, 270);
+        lv_obj_set_style_bg_opa(g_cover_hl[i], LV_OPA_TRANSP, 0);
+        lv_obj_set_style_border_width(g_cover_hl[i], 0, 0);
+        lv_obj_set_style_radius(g_cover_hl[i], 12, 0);
+        lv_obj_set_style_pad_all(g_cover_hl[i], 0, 0);
+        lv_obj_clear_flag(g_cover_hl[i], LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_add_flag(g_cover_hl[i], LV_OBJ_FLAG_HIDDEN);
+    }
+    g_cover_sel_shadow = -1;
+}
+
+/* 封面层显隐 + 选中框（只在状态切换/选中变化时碰 LVGL） */
+static void set_cover_view(bool show, int sel) {
+    if (show) {
+        lv_obj_clear_flag(g_cover, LV_OBJ_FLAG_HIDDEN);
+        if (sel != g_cover_sel_shadow) {
+            for (int i = 0; i < 2; i++) {
+                if (i == sel) {
+                    lv_obj_set_style_border_width(g_cover_hl[i], 3, 0);
+                    lv_obj_set_style_border_color(g_cover_hl[i], C_GOLD, 0);
+                    lv_obj_clear_flag(g_cover_hl[i], LV_OBJ_FLAG_HIDDEN);
+                } else {
+                    lv_obj_add_flag(g_cover_hl[i], LV_OBJ_FLAG_HIDDEN);
+                }
+            }
+            g_cover_sel_shadow = sel;
+        }
+    } else {
+        if (g_cover_sel_shadow != -1 || !lv_obj_has_flag(g_cover, LV_OBJ_FLAG_HIDDEN)) {
+            lv_obj_add_flag(g_cover, LV_OBJ_FLAG_HIDDEN);
+            for (int i = 0; i < 2; i++) lv_obj_add_flag(g_cover_hl[i], LV_OBJ_FLAG_HIDDEN);
+            g_cover_sel_shadow = -1;
+        }
+    }
 }
 
 /* ---------- 列表布局：把 N 个卡片摆成一行/网格（布局参数带影子，消闪烁）---------- */
@@ -619,6 +710,75 @@ static void refresh_sel(int sel) {
 }
 
 /* ===================== 各屏刷新 ===================== */
+/* 封面页：游戏名 + 看板娘 + 开始游戏/设置 两个卡片 */
+static void refresh_boot(void) {
+    set_dialog_h(96);
+    g_art_shadow = -1; set_art(NULL, -100, -100);
+    lv_obj_clear_flag(g_kanban, LV_OBJ_FLAG_HIDDEN);
+    set_text(g_round, "按 OK 选择");
+    set_text(g_title, "暴食女神的阴谋");
+    set_text(g_intent, "贪吃妖怪 × JK 少女");
+    set_text(g_msg, "看意图，选牌，撑死对手");
+    set_text(g_hint, "越吃越开心，越撑越危险");
+    set_text(g_line1, "开始游戏 → 挑战四位大胃女王");
+    set_text(g_line2, "设置 → 黑屏/音量/亮度");
+    set_text(g_num_me, ""); set_text(g_num_foe, "");
+    set_bar_me(0, 1); set_bar_foe(0, 1);
+    layout_items(2, 214, false);
+    set_item_ico(0, &gc_ico_meat_dsc);
+    set_text(g_item_name[0], "开始游戏");
+    set_text(g_item_sub[0], "进入擂台");
+    set_item_ico(1, &gc_ico_soup_dsc);
+    set_text(g_item_name[1], "设置");
+    set_text(g_item_sub[1], "黑屏/音量/亮度");
+    refresh_sel(G.sel);
+}
+
+/* 设置页：三张卡显示项目名 + 当前值；进入编辑时 g_set_edit>=0 高亮该项 */
+static void refresh_settings(void) {
+    set_dialog_h(62);
+    g_art_shadow = -1; set_art(NULL, -100, -100);
+    lv_obj_add_flag(g_kanban, LV_OBJ_FLAG_HIDDEN);
+    set_text(g_round, g_set_edit >= 0 ? "上下调节 · 长按返回" : "设置");
+    set_text(g_title, "设置");
+    static char buf[64];
+    if (g_set_edit >= 0) {
+        const char *nm = g_set_edit == 0 ? "自动黑屏" : (g_set_edit == 1 ? "音量" : "亮度");
+        int val = g_set_edit == 0 ? G_SET.screen_off : (g_set_edit == 1 ? G_SET.volume : G_SET.brightness);
+        snprintf(buf, sizeof(buf), "%s：%s", nm,
+                 g_set_edit == 0 ? (val ? "开" : "关") : "");
+        if (g_set_edit != 0) snprintf(buf, sizeof(buf), "%s：%d", nm, val);
+        set_text(g_intent, fit_line(buf, 17));
+        set_text(g_msg, g_set_edit == 0 ? "10秒不动自动黑屏，任意键唤醒" :
+                 (g_set_edit == 1 ? "上下调音量 0-100" : "上下调亮度 0-100"));
+        set_text(g_hint, "改完自动保存 · 长按 OK 返回");
+    } else {
+        set_text(g_intent, "上下选项目 · OK 进入");
+        set_text(g_msg, "长按 OK 返回封面");
+        set_text(g_hint, "");
+    }
+    set_text(g_line1, ""); set_text(g_line2, "");
+    set_text(g_num_me, ""); set_text(g_num_foe, "");
+    set_bar_me(0, 1); set_bar_foe(0, 1);
+    layout_items(3, 190, false);
+    /* 卡0 黑屏（V11 新图标） */
+    set_item_ico(0, &gc_set_blackout_dsc);
+    set_text(g_item_name[0], "黑屏");
+    snprintf(buf, sizeof(buf), "%s", G_SET.screen_off ? "开" : "关");
+    set_text(g_item_sub[0], buf);
+    /* 卡1 音量（V11 新图标） */
+    set_item_ico(1, &gc_set_volume_dsc);
+    set_text(g_item_name[1], "音量");
+    snprintf(buf, sizeof(buf), "%d", G_SET.volume);
+    set_text(g_item_sub[1], buf);
+    /* 卡2 亮度（V11 新图标） */
+    set_item_ico(2, &gc_set_bright_dsc);
+    set_text(g_item_name[2], "亮度");
+    snprintf(buf, sizeof(buf), "%d", G_SET.brightness);
+    set_text(g_item_sub[2], buf);
+    refresh_sel(g_set_edit >= 0 ? g_set_edit : G.sel);
+}
+
 static void refresh_setup(void) {
     set_dialog_h(62);
     g_art_shadow = -1; set_art(NULL, -100, -100);
@@ -792,6 +952,8 @@ static void refresh_over(void) {
 
 static void render_current(void) {
     switch (G.phase) {
+        case PH_BOOT:         refresh_boot();         break;
+        case PH_SETTINGS:     refresh_settings();     break;
         case PH_SETUP:        refresh_setup();        break;
         case PH_PLAY:         refresh_play();         break;
         case PH_CHOOSE:       refresh_choose();       break;
@@ -801,11 +963,15 @@ static void render_current(void) {
         case PH_OVER:         refresh_over();         break;
         default: break;
     }
+    /* V11 封面层统一显隐：只有封面页显示整屏封面图 + 选中框，其余页隐藏 */
+    set_cover_view(G.phase == PH_BOOT, G.sel);
 }
 
 /* ===================== 按键分发 ===================== */
 static int item_count(void) {
     switch (G.phase) {
+        case PH_BOOT:  return 2;
+        case PH_SETTINGS: return 3;
         case PH_SETUP: return 4;
         case PH_PLAY:  return G.handN + 1;   /* 手牌 + 跳过卡 */
         case PH_CHOOSE:return 3;
@@ -819,13 +985,34 @@ static int item_count(void) {
 static uint32_t g_last_key_ms = 0;
 static bsp_btn_t g_last_key_btn = (bsp_btn_t)-1;
 
+/* 设置项数值增减：edit=0黑屏(开关) 1音量 2亮度 */
+static void settings_adjust(int delta) {
+    if (g_set_edit == 0) {
+        G_SET.screen_off = G_SET.screen_off ? 0 : 1;   // 黑屏是开关，上下都切换
+    } else if (g_set_edit == 1) {
+        G_SET.volume += delta * 5;
+        if (G_SET.volume < 0) G_SET.volume = 0;
+        if (G_SET.volume > 100) G_SET.volume = 100;
+        guichu_audio_set_volume(G_SET.volume);
+    } else if (g_set_edit == 2) {
+        G_SET.brightness += delta * 10;
+        if (G_SET.brightness < 30) G_SET.brightness = 30; // 别调到全黑看不见
+        if (G_SET.brightness > 100) G_SET.brightness = 100;
+        bsp_display_backlight((uint8_t)G_SET.brightness);
+    }
+    settings_save();
+}
+
 static void handle_btn(bsp_btn_t btn, bsp_btn_ev_t ev) {
-    /* 长按 = 中途返回：游戏中回选对手屏（选对手屏/结算屏长按无效） */
+    /* 长按 = 返回：设置编辑中退出编辑；其余回封面 */
     if (ev == BSP_BTN_LONG) {
-        if (G.phase != PH_SETUP && G.phase != PH_OVER) {
-            G.phase = PH_SETUP; G.sel = 0;
-            render_current();
+        if (G.phase == PH_SETTINGS && g_set_edit >= 0) {
+            g_set_edit = -1; G.sel = 0;
+        } else if (G.phase != PH_BOOT) {
+            G.phase = PH_BOOT; G.sel = 0; g_set_edit = -1;
         }
+        guichu_audio_sfx(GC_SFX_OK);
+        render_current();
         return;
     }
     /* 只认单击，彻底忽略 PRESS（PRESS+CLICK 双事件曾导致点一下跳 2 格） */
@@ -836,18 +1023,31 @@ static void handle_btn(bsp_btn_t btn, bsp_btn_ev_t ev) {
 
     int n = item_count();
     if (btn == BSP_BTN_UP) {
-        if (n > 0) { G.sel--; if (G.sel < 0) G.sel = n - 1; }
+        if (G.phase == PH_SETTINGS && g_set_edit >= 0) {
+            settings_adjust(+1);
+        } else if (n > 0) { G.sel--; if (G.sel < 0) G.sel = n - 1; guichu_audio_sfx(GC_SFX_KEY); }
     } else if (btn == BSP_BTN_DOWN) {
-        if (n > 0) { G.sel++; if (G.sel >= n) G.sel = 0; }
+        if (G.phase == PH_SETTINGS && g_set_edit >= 0) {
+            settings_adjust(-1);
+        } else if (n > 0) { G.sel++; if (G.sel >= n) G.sel = 0; guichu_audio_sfx(GC_SFX_KEY); }
     } else if (btn == BSP_BTN_OK) {
+        guichu_audio_sfx(GC_SFX_OK);
         switch (G.phase) {
-            case PH_SETUP:       new_game(G.sel);                    break;
+            case PH_BOOT:
+                if (G.sel == 0) { G.phase = PH_SETUP; G.sel = 0; }        // 开始游戏 → 选对手
+                else { G.phase = PH_SETTINGS; G.sel = 0; g_set_edit = -1; }
+                break;
+            case PH_SETTINGS:
+                if (g_set_edit >= 0) g_set_edit = -1;   // 编辑中再次OK=退出编辑
+                else g_set_edit = G.sel;                  // 进入该项编辑
+                break;
+            case PH_SETUP:       new_game(G.sel);                  break;
             case PH_PLAY:        if (G.sel == G.handN) skip_card(); else use_card(G.sel); break;
             case PH_CHOOSE:      choose_dish(G.sel);                  break;
             case PH_REVEAL:      after_reveal();                      break;
             case PH_DEBUFF:      handle_debuff(G.sel == 1 ? 1 : 0);   break;
             case PH_DEBUFF_DONE: after_debuff();                      break;
-            case PH_OVER:        G.phase = PH_SETUP; G.sel = 0;       break;
+            case PH_OVER:        G.phase = PH_BOOT; G.sel = 0;        break;
             default: break;
         }
     }
@@ -863,14 +1063,34 @@ void guichu_on_key(bsp_btn_t btn, bsp_btn_ev_t ev, void *user) {
 
 /* ===================== 主任务 ===================== */
 #define LOOP_MS 25
+#define SCREEN_OFF_MS 10000
 static void guichu_task(void *arg) {
     (void)arg;
+    uint32_t idle_ms = 0;
+    bool screen_off = false;
     for (;;) {
         btn_ev_t e;
         bool has = xQueueReceive(s_btn_q, &e, 0) == pdTRUE;
-        if (has && bsp_lvgl_lock(200)) {
-            handle_btn(e.btn, e.ev);
-            bsp_lvgl_unlock();
+        if (has) {
+            if (screen_off) {
+                // 黑屏中任意键：先恢复背光，吞掉这次按键(避免黑屏误操作)
+                bsp_display_backlight((uint8_t)G_SET.brightness);
+                if (G_SET.brightness <= 30) bsp_display_backlight(30);
+                screen_off = false;
+                idle_ms = 0;
+            } else {
+                if (bsp_lvgl_lock(200)) {
+                    handle_btn(e.btn, e.ev);
+                    bsp_lvgl_unlock();
+                }
+                idle_ms = 0;
+            }
+        } else {
+            idle_ms += LOOP_MS;
+            if (G_SET.screen_off && !screen_off && idle_ms >= SCREEN_OFF_MS) {
+                bsp_display_backlight(0);   // 纯硬件背光，非 LVGL，不发烫
+                screen_off = true;
+            }
         }
         vTaskDelay(pdMS_TO_TICKS(LOOP_MS));
     }
@@ -880,13 +1100,18 @@ static void guichu_task(void *arg) {
 void guichu_app_start(void) {
     s_btn_q = xQueueCreate(16, sizeof(btn_ev_t));
     g_rng = (uint32_t)now_ms() ^ 0x9e3779b9u;
-    G.phase = PH_SETUP;
+    settings_load();
+    settings_apply();          // 应用保存的亮度/音量
+    G.phase = PH_BOOT;         // 开机先进封面
     G.sel = 0;
+    g_set_edit = -1;
 
     if (bsp_lvgl_lock(1000)) {
         build_ui();
         render_current();
         bsp_lvgl_unlock();
     }
+    guichu_audio_start();
+    guichu_audio_bgm(true);    // 全程循环 BGM
     xTaskCreate(guichu_task, "guichu", 8192, NULL, 5, NULL);
 }

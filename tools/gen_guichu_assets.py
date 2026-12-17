@@ -16,12 +16,23 @@ from PIL import Image
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "build", "guichu_art")
 ICON = os.path.join(SRC, "icons")
+COVER_DIR = os.path.join(ROOT, "build", "guichu_cover_v11")
+SET_ICO_DIR = os.path.join(COVER_DIR, "icons_set")
 OUT_C = os.path.join(ROOT, "assets", "guichu_assets.c")
 OUT_H = os.path.join(ROOT, "assets", "guichu_assets.h")
 
 # 不透明全屏背景：纯 RGB565，1:1 满屏
+# gc_cover = V11 新封面（艺术字标题+粉发JK立绘+酒柜+底部两按钮美术），整屏不透明置顶显示
 OPAQUE = [
     ("gc_bg", "酒馆背景_clean.png", 240, 320, SRC),
+    ("gc_cover", "cover_final.png", 240, 320, COVER_DIR),
+]
+
+# 设置页新图标（暗紫宝石底+金描边），40x40 RGB565A8
+SET_ICONS = [
+    ("gc_set_blackout", "set_黑屏.png", 40, 40, SET_ICO_DIR),
+    ("gc_set_volume",  "set_音量.png", 40, 40, SET_ICO_DIR),
+    ("gc_set_bright",  "set_亮度.png", 40, 40, SET_ICO_DIR),
 ]
 
 # 透明立绘/表情：RGB565A8。板子上立绘约 156x214（原 600x822 等比缩）
@@ -141,7 +152,7 @@ def main():
     total = 0
     for name, f, tw, th, base in OPAQUE:
         total += emit(parts, index, name, load_rgba(os.path.join(base, f), tw, th), tw, th, "rgb565")
-    for name, f, tw, th, base in ALPHA + FACES + ICONS_40:
+    for name, f, tw, th, base in ALPHA + FACES + ICONS_40 + SET_ICONS:
         total += emit(parts, index, name, load_rgba(os.path.join(base, f), tw, th), tw, th, "rgb565a8")
 
     with open(OUT_C, "w", encoding="utf-8") as fp:
