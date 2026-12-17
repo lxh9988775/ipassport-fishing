@@ -165,6 +165,7 @@ static const lv_image_dsc_t *const FOE_FACE[5] = {
 #define NVS_K_SCREEN "screen"    // 自动黑屏开关 0/1
 #define NVS_K_VOL    "vol"       // 音量 0..100
 #define NVS_K_BL     "bl"        // 亮度 0..100
+#define NVS_K_VOLMIG "volmig"    // 音量默认值迁移标记（老设备烧录后强制降到10%一次）
 static int load_star(void) {
     nvs_handle_t h;
     if (nvs_open(NVS_NS, NVS_READONLY, &h) != ESP_OK) return 0;
@@ -203,15 +204,28 @@ typedef struct {
     int volume;       // 0..100
     int brightness;   // 0..100
 } settings_t;
-static settings_t G_SET = { 1, 70, 80 };
+static settings_t G_SET = { 1, 10, 80 };   /* V15：默认音量降到10% */
 
 static void settings_load(void) {
     nvs_handle_t h;
     if (nvs_open(NVS_NS, NVS_READONLY, &h) != ESP_OK) return;
-    uint8_t v;
+    uint8_t v, mig = 0;
     if (nvs_get_u8(h, NVS_K_SCREEN, &v) == ESP_OK) G_SET.screen_off = v ? 1 : 0;
     if (nvs_get_u8(h, NVS_K_VOL, &v) == ESP_OK)    G_SET.volume = (int)v;
     if (nvs_get_u8(h, NVS_K_BL, &v) == ESP_OK)     G_SET.brightness = (int)v;
+    /* 老设备NVS里存过旧默认音量70：本次烧录后首次开机强制降到10%，之后用户可自行调 */
+    if (nvs_get_u8(h, NVS_K_VOLMIG, &mig) != ESP_OK) {
+        G_SET.volume = 10;
+        nvs_close(h);
+        nvs_handle_t w;
+        if (nvs_open(NVS_NS, NVS_READWRITE, &w) == ESP_OK) {
+            nvs_set_u8(w, NVS_K_VOL, 10);
+            nvs_set_u8(w, NVS_K_VOLMIG, 1);
+            nvs_commit(w);
+            nvs_close(w);
+        }
+        return;
+    }
     nvs_close(h);
 }
 static void settings_save(void) {
@@ -272,6 +286,7 @@ typedef struct {
     /* 揭晓数据 */
     int r_pt, r_amt, r_self, r_trans, r_kiss, r_dump, r_dish;
     int fa_pt, fa_self, fa_in, fa_back, fa_dish, fa_intent;
+    int fa_boss;       /* V15 女神专属反噬甩回量（含在 fa_back 内，仅用于文案区分） */
     int react;         /* 对手表情反应档 0..3 */
 } game_t;
 static game_t G;
@@ -383,6 +398,14 @@ static void foe_turn(int transfer) {
     int back = 0;
     if (it == 1) back = aSelf * foe_kiss_pct() / 100;
     if (G.dumpOn) back = back / 2;
+
+    /* V15 隐藏Boss专属「神之反噬」：每回合 50% 概率把她本回合吃下的 2/3 甩回玩家。
+       与常规「甩锅」叠加。蒙特卡洛校准：解锁时★4老手胜率约 10%。 */
+    G.fa_boss = 0;
+    if (G.foe == FOE_BOSS && rnd(100) < 50) {
+        G.fa_boss = aSelf * 2 / 3;
+        back += G.fa_boss;
+    }
 
     G.aFull += aSelf - DIGEST + incoming;
     if (G.aFull < 0) G.aFull = 0;
@@ -925,9 +948,11 @@ static void refresh_reveal(void) {
     snprintf(buf, sizeof(buf), "对手吃「%s」%d分 自涨+%d",
              DISHES[G.fa_dish].name, G.fa_pt, G.fa_self);
     set_text(g_line1, fit_line(buf, 17));
-    if (G.fa_back > 0) snprintf(buf, sizeof(buf), "它甩回给你 +%d！", G.fa_back);
+    if (G.fa_back > 0) snprintf(buf, sizeof(buf),
+                               G.fa_boss > 0 ? "女神甩回给你 +%d！" : "它甩回给你 +%d！",
+                               G.fa_back);
     else set_text(g_line2, "它没甩回来"), buf[0] = 0;
-    if (G.fa_back > 0) set_text(g_line2, buf);
+    if (G.fa_back > 0) set_text(g_line2, fit_line(buf, 12));
     snprintf(buf, sizeof(buf), "你 %d/%d   对手 %d/%d", G.pFull, G.pMax, G.aFull, G.aMax);
     set_text(g_num_me, buf); set_text(g_num_foe, "");
     set_bar_me(G.pFull, G.pMax);
