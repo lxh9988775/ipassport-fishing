@@ -93,13 +93,13 @@ static const char *fit_line(const char *s, int max_chars) {
 #define DIGEST       2
 #define MAX_ROUND    24
 
-/* 对手：血上限 / 名字 / 难度 */
-typedef struct { int max; const char *name; const char *diff; } foe_t;
+/* 对手：血上限 / 全称 / 卡片短名 / 难度（妖怪×JK少女命名） */
+typedef struct { int max; const char *name; const char *short; const char *diff; } foe_t;
 static const foe_t FOES[4] = {
-    { 60, "憨兜", "入门" },
-    { 80, "旺火", "进阶" },
-    {100, "老汤", "高级" },
-    {120, "滑头", "大师" },
+    { 60, "貔貅·小满", "小满", "入门" },
+    { 80, "饭团·辣姬", "辣姬", "进阶" },
+    {100, "河童·汤音", "汤音", "高级" },
+    {120, "九尾·狐咲", "狐咲", "大师" },
 };
 
 /* 菜：分数 / 名字 / 卖相线索 / 图标 */
@@ -119,6 +119,16 @@ static const card_t CARDS[4] = {
     { "醉吻", "×2整份甩对手",   &gc_ico_kiss_dsc   },
     { "清口", "自己 −6 分",      &gc_ico_heal_dsc   },
 };
+/* 三选一线索：每回合轮换一条，都是"卖相骗人"的提示（17字内） */
+static const char *const HINTS[] = {
+    "线索：清汤看着寡淡，其实最撑肚",
+    "线索：红彤彤的不一定辣，可能虚张",
+    "线索：肉山看着吓人，倒未必最撑",
+    "线索：金黄的卖相好，分量却一般",
+    "线索：越是清淡的越管饱，别贪红",
+};
+#define HINT_N ((int)(sizeof(HINTS)/sizeof(HINTS[0])))
+
 /* 抽牌权重池：mirror1 dump2 kiss2 heal2（对齐试玩 randCard） */
 static const uint8_t CARD_POOL[7] = { 0, 1, 1, 2, 2, 3, 3 };
 
@@ -212,7 +222,13 @@ static bool show_advice(void) { return G.star == 0 && G.foe == 0; }
 static int pick_card(void) { return CARD_POOL[rnd(7)]; }
 
 static void pick_dishes(void) {
-    for (int i = 0; i < 3; i++) G.dishes[i] = rnd(4);
+    /* 洗牌取前三，保证三道菜不重复（旧版三次独立rnd(4)会撞车，真机出现两张魔鬼椒炒饭） */
+    int pool[4] = { 0, 1, 2, 3 };
+    for (int i = 3; i > 0; i--) {
+        int j = rnd(i + 1);
+        int t = pool[i]; pool[i] = pool[j]; pool[j] = t;
+    }
+    for (int i = 0; i < 3; i++) G.dishes[i] = pool[i];
 }
 
 static int choose_intent(void) {
@@ -262,6 +278,15 @@ static void use_card(int idx) {
     /* 从手牌移除（对齐 hand.splice） */
     for (int i = idx; i < G.handN - 1; i++) G.hand[i] = G.hand[i+1];
     G.handN--;
+    G.sel = 0;
+    G.phase = PH_CHOOSE;
+}
+
+/* 跳过：不用任何牌直接进选菜（usedCard=-1，对齐试玩 skipCards） */
+static void skip_card(void) {
+    if (G.phase != PH_PLAY) return;
+    G.usedCard = -1;
+    G.mirrorOn = G.kissOn = G.dumpOn = 0;
     G.sel = 0;
     G.phase = PH_CHOOSE;
 }
@@ -511,7 +536,7 @@ static void build_ui(void) {
 
     /* 顶部标题条：标题左对齐、回合号右对齐，不再横向重叠（真机"鬼厨擂台选择对手"挤一起） */
     mk_panel(g_root, 0, 0, 240, 24, C_DARK);
-    g_title = mk_label(g_root, "鬼 厨 擂 台", 8, 3, 150, C_GOLD, 16);
+    g_title = mk_label(g_root, "暴食女神的阴谋", 8, 3, 150, C_GOLD, 16);
     g_round = mk_label(g_root, "选择对手", 156, 5, 78, C_GRAY, 12);
 
     /* 玩家/对手血条：底槽 + 填充（两条错开，不再叠一起） */
@@ -599,12 +624,12 @@ static void refresh_setup(void) {
     g_art_shadow = -1; set_art(NULL, -100, -100);
     lv_obj_clear_flag(g_kanban, LV_OBJ_FLAG_HIDDEN);
     set_text(g_round, "选择对手");
-    set_text(g_title, "鬼 厨 擂 台");
+    set_text(g_title, "暴食女神的阴谋");
     int star = load_star();
     static char buf[64];
     snprintf(buf, sizeof(buf), "当前★%d 你极限%d", star, HUMAN_BASE + star * 5);
     set_text(g_intent, fit_line(buf, 17));
-    set_text(g_msg, "今晚挑战哪位鬼厨？");
+    set_text(g_msg, "今晚挑战哪位女神？");
     set_text(g_hint, fit_line("越往右越难惹 · 赢一局双升星", 17));
     set_text(g_line1, "");
     set_text(g_line2, "");
@@ -613,9 +638,10 @@ static void refresh_setup(void) {
     layout_items(4, 190, false);
     for (int i = 0; i < 4; i++) {
         set_item_ico(i, FOE_FACE[i]);
-        set_text(g_item_name[i], FOES[i].name);
+        set_item_name_font(i, 16);
+        set_text(g_item_name[i], FOES[i].short);       /* 卡窄只放2字JK名：小满/辣姬/汤音/狐咲 */
         snprintf(buf, sizeof(buf), "%d血", FOES[i].max + star * 5);
-        set_text(g_item_sub[i], buf);
+        set_text(g_item_sub[i], buf);                  /* 副标题只放血量 */
     }
     refresh_sel(G.sel);
 }
@@ -638,22 +664,28 @@ static void refresh_play(void) {
     snprintf(buf, sizeof(buf), "你 %d/%d 对手 %d/%d", G.pFull, G.pMax, G.aFull, G.aMax);
     set_text(g_line1, fit_line(buf, 17));
     /* 选中牌的实时介绍放对话框，解决卡片副标题太窄放不下的问题 */
-    if (G.handN > 0 && G.sel >= 0 && G.sel < G.handN) {
+    if (G.sel == G.handN) {
+        set_text(g_line2, "跳过：不用牌，直接选菜");       /* 最后一项=跳过 */
+    } else if (G.handN > 0 && G.sel >= 0 && G.sel < G.handN) {
         const card_t *c = &CARDS[G.hand[G.sel]];
         snprintf(buf, sizeof(buf), "%s：%s", c->name, c->desc);
         set_text(g_line2, fit_line(buf, 17));
-    } else set_text(g_line2, "① 选 1 张牌");
+    } else set_text(g_line2, "① 选 1 张牌 / 跳过");
     snprintf(buf, sizeof(buf), "你 %d/%d", G.pFull, G.pMax); set_text(g_num_me, buf);
     snprintf(buf, sizeof(buf), "对手 %d/%d", G.aFull, G.aMax); set_text(g_num_foe, buf);
     set_bar_me(G.pFull, G.pMax);
     set_bar_foe(G.aFull, G.aMax);
-    layout_items(G.handN, 174, false);   /* 技能手牌单行横排，避免第二行压住立绘人物 */
+    layout_items(G.handN + 1, 174, false);  /* 手牌 + 1张"跳过"卡，单行横排 */
     for (int i = 0; i < G.handN; i++) {
         int k = G.hand[i];
         set_item_ico(i, CARDS[k].ico);
         set_text(g_item_name[i], CARDS[k].name);
         set_text(g_item_sub[i], "");
     }
+    /* 最后一张=跳过卡：清汤徽章占位，文字表达"不用牌" */
+    set_item_ico(G.handN, &gc_ico_soup_dsc);
+    set_text(g_item_name[G.handN], "跳过");
+    set_text(g_item_sub[G.handN], "不用牌");
     refresh_sel(G.sel);
 }
 
@@ -665,7 +697,7 @@ static void refresh_choose(void) {
     set_text(g_intent, "本回合用牌：");
     set_text(g_msg, G.usedCard >= 0 ? CARDS[G.usedCard].name : "不用牌");
     set_text(g_hint, "② 三选一吃菜 · 卖相骗人");
-    set_text(g_line1, fit_line(G.mirrorOn ? "看穿生效：已显示真实分数" : "线索：清汤常最撑，红的可能虚张", 17));
+    set_text(g_line1, fit_line(G.mirrorOn ? "看穿生效：已显示真实分数" : HINTS[(G.round - 1) % HINT_N], 17));
     set_text(g_line2, "");
     layout_items(3, 190, false);
     for (int i = 0; i < 3; i++) {
@@ -714,12 +746,13 @@ static void refresh_debuff(void) {
     set_text(g_msg, "客人非要点一道超撑的菜");
     set_text(g_hint, "硬吃+6分 或花1轮换点躲");
     static char buf[48];
-    snprintf(buf, sizeof(buf), "轮换点剩%d", G.swap); set_text(g_line1, fit_line(buf, 17));
+    int swapMax = 2 + G.star;                              /* 上限随星级增长 */
+    snprintf(buf, sizeof(buf), "轮换点 %d/%d", G.swap, swapMax); set_text(g_line1, fit_line(buf, 17));
     set_text(g_line2, "");
     layout_items(2, 190, false);
     set_text(g_item_name[0], "硬吃"); set_text(g_item_sub[0], "你 +6 分");
     set_text(g_item_name[1], "躲掉");
-    snprintf(buf, sizeof(buf), "剩%d点", G.swap); set_text(g_item_sub[1], buf);
+    snprintf(buf, sizeof(buf), "用1点·剩%d", G.swap); set_text(g_item_sub[1], fit_line(buf, 5));
     set_item_ico(0, &gc_ico_meat_dsc);
     set_item_ico(1, &gc_ico_soup_dsc);
     refresh_sel(G.sel);
@@ -742,7 +775,7 @@ static void refresh_over(void) {
     set_art(FOE_ART[G.foe][2], 46, 130);  /* 得意脸 */
     static char buf[96];
     set_text(g_title, win ? "你赢了！" : "你撑倒了…");
-    set_text(g_intent, win ? "把鬼厨撑饱了" : "再来一把");
+    set_text(g_intent, win ? "把妖怪撑饱了" : "再来一把");
     snprintf(buf, sizeof(buf), "你%d/%d %s%d/%d %d回合",
              G.pFull, G.pMax, FOES[G.foe].name, G.aFull, G.aMax, G.round);
     set_text(g_msg, fit_line(buf, 17));
@@ -774,7 +807,7 @@ static void render_current(void) {
 static int item_count(void) {
     switch (G.phase) {
         case PH_SETUP: return 4;
-        case PH_PLAY:  return G.handN;
+        case PH_PLAY:  return G.handN + 1;   /* 手牌 + 跳过卡 */
         case PH_CHOOSE:return 3;
         case PH_DEBUFF:return 2;
         default: return 0;
@@ -809,7 +842,7 @@ static void handle_btn(bsp_btn_t btn, bsp_btn_ev_t ev) {
     } else if (btn == BSP_BTN_OK) {
         switch (G.phase) {
             case PH_SETUP:       new_game(G.sel);                    break;
-            case PH_PLAY:        use_card(G.sel);                     break;
+            case PH_PLAY:        if (G.sel == G.handN) skip_card(); else use_card(G.sel); break;
             case PH_CHOOSE:      choose_dish(G.sel);                  break;
             case PH_REVEAL:      after_reveal();                      break;
             case PH_DEBUFF:      handle_debuff(G.sel == 1 ? 1 : 0);   break;
