@@ -647,7 +647,7 @@ static void refresh_play(void) {
     snprintf(buf, sizeof(buf), "对手 %d/%d", G.aFull, G.aMax); set_text(g_num_foe, buf);
     set_bar_me(G.pFull, G.pMax);
     set_bar_foe(G.aFull, G.aMax);
-    layout_items(G.handN, 174, true);
+    layout_items(G.handN, 174, false);   /* 技能手牌单行横排，避免第二行压住立绘人物 */
     for (int i = 0; i < G.handN; i++) {
         int k = G.hand[i];
         set_item_ico(i, CARDS[k].ico);
