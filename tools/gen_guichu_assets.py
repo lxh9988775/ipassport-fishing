@@ -16,8 +16,9 @@ from PIL import Image
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "build", "guichu_art")
 ICON = os.path.join(SRC, "icons")
-COVER_DIR = os.path.join(ROOT, "build", "guichu_cover_v11")
-SET_ICO_DIR = os.path.join(COVER_DIR, "icons_set")
+COVER_DIR = os.path.join(ROOT, "build", "guichu_cover_v13")   # V13：手绘赛璐璐女神+游戏真实酒馆背景+logo大字
+SET_ICO_DIR = os.path.join(ROOT, "build", "guichu_cover_v11", "icons_set")  # 设置图标沿用V11三枚（暗紫宝石底+金边）
+GODDESS_DIR = os.path.join(COVER_DIR, "style_test")           # V13 女神立绘/头像/logo标题
 OUT_C = os.path.join(ROOT, "assets", "guichu_assets.c")
 OUT_H = os.path.join(ROOT, "assets", "guichu_assets.h")
 
@@ -50,6 +51,15 @@ ALPHA = [
     ("gc_hua_puff",   "滑头吃撑_透明.png", 156, 214, SRC),
     ("gc_hua_smug",   "滑头得意_透明.png", 156, 214, SRC),
     ("gc_kanban",     "看板娘_透明.png",   156, 214, SRC),
+    # V14 隐藏Boss：暴食女神三态（手绘日系，与4位对手同画风）
+    ("gc_goddess_stand", "女神新画风_透明.png",   156, 214, GODDESS_DIR),
+    ("gc_goddess_puff",  "女神撑新画风_透明.png", 156, 214, GODDESS_DIR),
+    ("gc_goddess_smug",  "女神傲新画风_透明.png", 156, 214, GODDESS_DIR),
+]
+
+# logo 大字标题（透明底，240x24，选对手页顶部显示）
+LOGO = [
+    ("gc_logo_title", "logo_title.png", 240, 24, GODDESS_DIR),
 ]
 
 # 头像：不透明圆形裁切区，RGB565A8（保留圆外透明）
@@ -58,6 +68,7 @@ FACES = [
     ("gc_face_huo",  "face_huo.png",  40, 40, SRC),
     ("gc_face_tang", "face_tang.png", 40, 40, SRC),
     ("gc_face_hua",  "face_hua.png",  40, 40, SRC),
+    ("gc_face_goddess", "face_goddess.png", 40, 40, GODDESS_DIR),  # V14 隐藏Boss女神头像
 ]
 
 # 图标：RGB565A8，40x40（选中牌 38、菜 34，统一 40 留余量）
@@ -152,7 +163,7 @@ def main():
     total = 0
     for name, f, tw, th, base in OPAQUE:
         total += emit(parts, index, name, load_rgba(os.path.join(base, f), tw, th), tw, th, "rgb565")
-    for name, f, tw, th, base in ALPHA + FACES + ICONS_40 + SET_ICONS:
+    for name, f, tw, th, base in ALPHA + FACES + ICONS_40 + SET_ICONS + LOGO:
         total += emit(parts, index, name, load_rgba(os.path.join(base, f), tw, th), tw, th, "rgb565a8")
 
     with open(OUT_C, "w", encoding="utf-8") as fp:

@@ -94,14 +94,18 @@ static const char *fit_line(const char *s, int max_chars) {
 #define DIGEST       2
 #define MAX_ROUND    24
 
-/* 对手：血上限 / 全称 / 卡片短名 / 难度（妖怪×JK少女命名） */
+/* 对手：血上限 / 全称 / 卡片短名 / 难度（妖怪×JK少女命名）
+   V14 第5位=暴食女神（隐藏Boss，通关狐咲后解锁，150血终局战） */
 typedef struct { int max; const char *name; const char *sname; const char *diff; } foe_t;
-static const foe_t FOES[4] = {
+static const foe_t FOES[5] = {
     { 60, "貔貅·小满", "小满", "入门" },
     { 80, "饭团·辣姬", "辣姬", "进阶" },
     {100, "河童·汤音", "汤音", "高级" },
     {120, "九尾·狐咲", "狐咲", "大师" },
+    {150, "暴食女神", "女神", "终局" },   /* 隐藏Boss：150血 */
 };
+#define FOE_NORMAL_N 4     /* 常规对手数；第5位女神需解锁 */
+#define FOE_BOSS     4     /* 女神在FOES中的下标 */
 
 /* 菜：分数 / 名字 / 卖相线索 / 图标 */
 typedef struct { int pt; const char *name; const char *look; const lv_image_dsc_t *ico; } dish_t;
@@ -142,19 +146,22 @@ static const intent_t INTENTS[3] = {
 };
 
 /* 对手立绘/表情索引：0站着 1吃撑 2得意 */
-static const lv_image_dsc_t *const FOE_ART[4][3] = {
+static const lv_image_dsc_t *const FOE_ART[5][3] = {
     { &gc_hero_stand_dsc,  &gc_hero_puff_dsc,  &gc_hero_smug_dsc  }, /* 憨兜用 JK 系 */
     { &gc_huo_stand_dsc,   &gc_huo_puff_dsc,   &gc_huo_smug_dsc   },
     { &gc_tang_stand_dsc,  &gc_tang_puff_dsc,  &gc_tang_smug_dsc  },
     { &gc_hua_stand_dsc,   &gc_hua_puff_dsc,   &gc_hua_smug_dsc   },
+    { &gc_goddess_stand_dsc, &gc_goddess_puff_dsc, &gc_goddess_smug_dsc }, /* V14 隐藏Boss女神三态 */
 };
-static const lv_image_dsc_t *const FOE_FACE[4] = {
+static const lv_image_dsc_t *const FOE_FACE[5] = {
     &gc_face_huan_dsc, &gc_face_huo_dsc, &gc_face_tang_dsc, &gc_face_hua_dsc,
+    &gc_face_goddess_dsc,   /* V14 女神头像 */
 };
 
 /* ===================== 存档（NVS：星级 + 设置） ===================== */
 #define NVS_NS "guichu"
 #define NVS_K_STAR "star"
+#define NVS_K_BOSS "boss"        // 隐藏Boss解锁标志 0/1（打赢狐咲后置1）
 #define NVS_K_SCREEN "screen"    // 自动黑屏开关 0/1
 #define NVS_K_VOL    "vol"       // 音量 0..100
 #define NVS_K_BL     "bl"        // 亮度 0..100
@@ -170,6 +177,22 @@ static void save_star(int star) {
     nvs_handle_t h;
     if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) return;
     nvs_set_u8(h, NVS_K_STAR, (uint8_t)star);
+    nvs_commit(h);
+    nvs_close(h);
+}
+/* 隐藏Boss解锁：打赢狐咲(G.foe==3)后置1，永久保存 */
+static int load_boss(void) {
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READONLY, &h) != ESP_OK) return 0;
+    uint8_t v = 0;
+    if (nvs_get_u8(h, NVS_K_BOSS, &v) != ESP_OK) v = 0;
+    nvs_close(h);
+    return v ? 1 : 0;
+}
+static void save_boss(void) {
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) return;
+    nvs_set_u8(h, NVS_K_BOSS, 1);
     nvs_commit(h);
     nvs_close(h);
 }
@@ -299,7 +322,8 @@ static void new_game(int foe) {
     memset(&G, 0, sizeof(G));
     G.foe = foe; G.star = star;
     G.pMax = HUMAN_BASE + star * 5;
-    G.aMax = FOES[foe].max + star * 5;
+    /* 女神固定150血终局Boss，不随星级加成（保证终局分量） */
+    G.aMax = (foe == FOE_BOSS) ? FOES[foe].max : (FOES[foe].max + star * 5);
     G.swap = 2 + star;
     G.round = 1;
     guichu_audio_voice(foe);    // 对手开场白配音
@@ -431,6 +455,8 @@ static void settle_once(void) {
         int s = load_star() + 1;
         save_star(s);
         G.newStar = s;
+        /* V14：打赢狐咲(第4位)永久解锁隐藏Boss暴食女神 */
+        if (G.foe == 3 && !load_boss()) save_boss();
     }
 }
 
@@ -447,6 +473,8 @@ static int g_art_shadow = -1;        /* 立绘当前资源影子，防止重复 
 static lv_obj_t *g_cover = NULL;
 static lv_obj_t *g_cover_hl[2] = { NULL, NULL };
 static int g_cover_sel_shadow = -1;  /* 封面选中框影子：值不变不碰 LVGL */
+/* V14 大字 logo 标题图：选对手页顶部显示（盖住 16px 文本标题），其余页隐藏 */
+static lv_obj_t *g_logo = NULL;
 
 /* 文本标签（复用，不重建） */
 static lv_obj_t *g_title = NULL;
@@ -620,6 +648,11 @@ static void build_ui(void) {
     }
     g_last_sel = -1;
 
+    /* V14 大字 logo 标题：透明底 240x24，叠在顶部标题条上（在文字之上），默认隐藏。
+       选对手页显示它并隐藏文本 g_title，其余页显示文本标题。 */
+    g_logo = mk_img(g_root, &gc_logo_title_dsc, 0, 0);
+    lv_obj_add_flag(g_logo, LV_OBJ_FLAG_HIDDEN);
+
     /* ===== V11 封面层：整屏封面图 + 两枚选中描边框。必须最后创建（天然置顶）=====
        封面图不透明，显示时盖住上面所有控件；隐藏时游戏界面原样露出。
        两枚描边框叠在封面图底部两个按钮上，随 G.sel 移动，保留三键交互。 */
@@ -784,23 +817,28 @@ static void refresh_setup(void) {
     g_art_shadow = -1; set_art(NULL, -100, -100);
     lv_obj_clear_flag(g_kanban, LV_OBJ_FLAG_HIDDEN);
     set_text(g_round, "选择对手");
+    /* 标题用大字 logo 图（render_current 统一切显隐），文本标题仍保留给其余屏 */
     set_text(g_title, "暴食女神的阴谋");
     int star = load_star();
+    int boss = load_boss();
+    int n = FOE_NORMAL_N + boss;   /* 解锁后显示第5位女神 */
     static char buf[64];
     snprintf(buf, sizeof(buf), "当前★%d 你极限%d", star, HUMAN_BASE + star * 5);
     set_text(g_intent, fit_line(buf, 17));
-    set_text(g_msg, "今晚挑战哪位女神？");
-    set_text(g_hint, fit_line("越往右越难惹 · 赢一局双升星", 17));
+    set_text(g_msg, boss ? "终局女神已解锁 · 今晚挑战哪位" : "今晚挑战哪位女神？");
+    set_text(g_hint, fit_line(boss ? "最右是终局女神150血" : "越往右越难惹 · 赢一局双升星", 17));
     set_text(g_line1, "");
     set_text(g_line2, "");
     set_text(g_num_me, ""); set_text(g_num_foe, "");
     set_bar_me(0, 1); set_bar_foe(0, 1);
-    layout_items(4, 190, false);
-    for (int i = 0; i < 4; i++) {
+    layout_items(n, 190, false);
+    for (int i = 0; i < n; i++) {
         set_item_ico(i, FOE_FACE[i]);
         set_item_name_font(i, 16);
-        set_text(g_item_name[i], FOES[i].sname);       /* 卡窄只放2字JK名：小满/辣姬/汤音/狐咲 */
-        snprintf(buf, sizeof(buf), "%d血", FOES[i].max + star * 5);
+        set_text(g_item_name[i], FOES[i].sname);       /* 卡窄只放2字JK名：小满/辣姬/汤音/狐咲/女神 */
+        /* 女神是固定150血终局Boss，不吃星级加成；其余对手随星级+5 */
+        int hp = (i == FOE_BOSS) ? FOES[i].max : (FOES[i].max + star * 5);
+        snprintf(buf, sizeof(buf), "%d血", hp);
         set_text(g_item_sub[i], buf);                  /* 副标题只放血量 */
     }
     refresh_sel(G.sel);
@@ -965,6 +1003,17 @@ static void render_current(void) {
     }
     /* V11 封面层统一显隐：只有封面页显示整屏封面图 + 选中框，其余页隐藏 */
     set_cover_view(G.phase == PH_BOOT, G.sel);
+    /* V14 大字 logo：只在选对手页显示（盖住16px文本标题），其余页恢复文本标题 */
+    bool show_logo = (G.phase == PH_SETUP);
+    if (show_logo != !lv_obj_has_flag(g_logo, LV_OBJ_FLAG_HIDDEN)) {
+        if (show_logo) {
+            lv_obj_add_flag(g_title, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_clear_flag(g_logo, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_add_flag(g_logo, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_clear_flag(g_title, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
 }
 
 /* ===================== 按键分发 ===================== */
@@ -972,7 +1021,7 @@ static int item_count(void) {
     switch (G.phase) {
         case PH_BOOT:  return 2;
         case PH_SETTINGS: return 3;
-        case PH_SETUP: return 4;
+        case PH_SETUP: return FOE_NORMAL_N + load_boss();  /* 解锁后5位对手 */
         case PH_PLAY:  return G.handN + 1;   /* 手牌 + 跳过卡 */
         case PH_CHOOSE:return 3;
         case PH_DEBUFF:return 2;
