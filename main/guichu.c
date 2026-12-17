@@ -94,7 +94,7 @@ static const char *fit_line(const char *s, int max_chars) {
 #define MAX_ROUND    24
 
 /* 对手：血上限 / 全称 / 卡片短名 / 难度（妖怪×JK少女命名） */
-typedef struct { int max; const char *name; const char *short; const char *diff; } foe_t;
+typedef struct { int max; const char *name; const char *sname; const char *diff; } foe_t;
 static const foe_t FOES[4] = {
     { 60, "貔貅·小满", "小满", "入门" },
     { 80, "饭团·辣姬", "辣姬", "进阶" },
@@ -639,7 +639,7 @@ static void refresh_setup(void) {
     for (int i = 0; i < 4; i++) {
         set_item_ico(i, FOE_FACE[i]);
         set_item_name_font(i, 16);
-        set_text(g_item_name[i], FOES[i].short);       /* 卡窄只放2字JK名：小满/辣姬/汤音/狐咲 */
+        set_text(g_item_name[i], FOES[i].sname);       /* 卡窄只放2字JK名：小满/辣姬/汤音/狐咲 */
         snprintf(buf, sizeof(buf), "%d血", FOES[i].max + star * 5);
         set_text(g_item_sub[i], buf);                  /* 副标题只放血量 */
     }
