@@ -1047,7 +1047,7 @@ static void handle_btn(bsp_btn_t btn, bsp_btn_ev_t ev) {
             case PH_REVEAL:      after_reveal();                      break;
             case PH_DEBUFF:      handle_debuff(G.sel == 1 ? 1 : 0);   break;
             case PH_DEBUFF_DONE: after_debuff();                      break;
-            case PH_OVER:        G.phase = PH_BOOT; G.sel = 0;        break;
+            case PH_OVER:        G.phase = PH_SETUP; G.sel = 0;        break;  /* 结算后回选对手，不回封面（可直接再战/换对手） */
             default: break;
         }
     }
