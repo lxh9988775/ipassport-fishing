@@ -19,7 +19,6 @@
 #include <string.h>
 #include <stdlib.h>
 #include "esp_heap_caps.h"
-#include "esp_system.h"    /* [DIAG] esp_get_free_heap_size，定位完成后可删 */
 #include "esp_random.h"    /* v6 设定3：随机事件检查点概率触发 */
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -404,7 +403,7 @@ static const char *const FX_NAME[5] = { "", "山洪泄流", "鱼群洄游", "黄
 #define FX_DONE_MS  2000
 #define FX_DURATION_MS 120000        /* 持续 2 分钟（设定3：2~3分钟） */
 #define FX_CHECK_INTERVAL_MS 60000   /* 每 60 秒一个检查点 */
-#define FX_TRIGGER_PCT 0             /* [临时诊断] 0=关闭随机事件触发；确认后改回 45 */
+#define FX_TRIGGER_PCT 45            /* 每60s检查点45%概率触发 */
 
 /* 主循环节奏：fx_tick 与主任务共用，必须定义在 fx_tick 之前。
  * 收线期 10ms（100Hz 按键采样），其他状态 20ms 省电。 */
@@ -2826,13 +2825,8 @@ static void game_task(void *arg) {
     (void)arg;
     int last_ui_ms = 0;
     int last_state = -1;
-    /* [DIAG] 定位事件横幅卡死/WDT：每 5 秒打印一次主循环心跳与关键状态。
-     * 定位完成后删除，正式发布不带诊断输出。 */
-    int diag_last_ms = 0;
-    unsigned long diag_loops = 0;
     s_fx_check_ms = (int)now_ms() + FX_CHECK_INTERVAL_MS;  /* 首个检查点延后，避免开机立刻触发 */
     for (;;) {
-        diag_loops++;
         btn_ev_t e;
         while (xQueueReceive(s_btn_q, &e, 0) == pdTRUE) handle_btn(e.btn, e.ev);
 
@@ -2931,16 +2925,6 @@ static void game_task(void *arg) {
                 fx_refresh_banner(&cur);   /* v6 设定3：事件横幅（独立于页面 early-return） */
                 bsp_lvgl_unlock();
             }
-        }
-
-        /* [DIAG] 每 5 秒心跳：loops 还在涨=主循环活着；停涨=卡死。
-         * fx_ph: 0空闲 1预警 2持续 3结束；fx_left: 逻辑层事件剩余ms。 */
-        if (now - diag_last_ms >= 5000) {
-            diag_last_ms = now;
-            printf("[DIAG] t=%d loops=%lu\n", now, diag_loops);
-            printf("[DIAG] st=%d fxph=%d fx=%d\n", (int)cur.state, s_fx_phase, (int)cur.fx);
-            printf("[DIAG] left=%d heap=%d reel=%d\n",
-                   cur.fx_left_ms, (int)esp_get_free_heap_size(), (int)reeling);
         }
 
         vTaskDelay(pdMS_TO_TICKS(reeling ? LOOP_REELING_MS : LOOP_IDLE_MS));
