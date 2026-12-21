@@ -28,7 +28,11 @@ CONFIG_LV_FONT_MONTSERRAT_20=y
 # v5 屏面从约 50 个对象扩到 114 个(选钓场/选标点/图鉴列表),24KB 被撑爆后
 # 分配器自旋 → CPU0 占满、开机白屏、task_wdt 超时(社区真机审核实测)。
 # 提到 96KB(mage 线验证过的安全值),留足余量。
-CONFIG_LV_MEM_SIZE_KILOBYTES=96
+# 2026-12-21 真机: 随机事件横幅出现后在收线页 task_wdt, taskLVGL 卡死。
+# 同构建 ELF 解码 PC=0x42024002 -> lv_draw_label.c:647 LV_ASSERT_MALLOC:
+# 画字形时申请 A8 glyph draw_buf 失败, LVGL 断言自旋饿死 IDLE。
+# 96KB 在新界面(赛事/牧场/竿属性)+事件横幅同时在场时不够, 提到 128KB 留余量。
+CONFIG_LV_MEM_SIZE_KILOBYTES=128
 
 # --- 系统 ---
 CONFIG_FREERTOS_HZ=1000
