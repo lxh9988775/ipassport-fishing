@@ -77,7 +77,13 @@ jobs:
           git init -q .
           cp "${GITHUB_WORKSPACE}/build/FoloToy-AI-Passport-full.bin" FoloToy-AI-Passport-full.bin
           ls -lh FoloToy-AI-Passport-full.bin
+          # 保留 gate 生成的 ELF/MAP：真机 WDT 需要用同一构建的符号解码 PC。
+          if [ -d "${GITHUB_WORKSPACE}/build/firmware" ]; then
+            mkdir -p debug-build
+            cp -R "${GITHUB_WORKSPACE}/build/firmware/." debug-build/
+          fi
           git add -f FoloToy-AI-Passport-full.bin
+          if [ -d debug-build ]; then git add -f debug-build; fi
           git -c user.name="github-actions[bot]" \
               -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
               commit -q -m "firmware build ${GITHUB_RUN_ID} from ${GITHUB_SHA}"
