@@ -107,14 +107,25 @@ static const foe_t FOES[5] = {
 #define FOE_NORMAL_N 4     /* 常规对手数；第5位女神需解锁 */
 #define FOE_BOSS     4     /* 女神在FOES中的下标 */
 
-/* 菜：分数 / 名字 / 卖相线索 / 图标 */
-typedef struct { int pt; const char *name; const char *look; const lv_image_dsc_t *ico; } dish_t;
+/* 菜：分数 / 名字 / 卖相线索 / 图标 / 类别（V16连击：0辣炸 1清淡 2肉） */
+typedef struct { int pt; const char *name; const char *look; const lv_image_dsc_t *ico; int kind; } dish_t;
 static const dish_t DISHES[4] = {
-    { 3, "魔鬼椒炒饭", "通红吓人",     &gc_ico_chili_dsc   },
-    { 6, "黄金炸鸡",   "正常金黄",     &gc_ico_chicken_dsc },  /* 专属炸鸡图标，不再与肉山重复 */
-    { 9, "清汤寡水面", "清清淡淡",     &gc_ico_soup_dsc    },
-    {11, "巨无霸肉山", "堆得老高",     &gc_ico_meat_dsc    },
+    { 3, "魔鬼椒炒饭", "通红吓人",     &gc_ico_chili_dsc,   0 },
+    { 6, "黄金炸鸡",   "正常金黄",     &gc_ico_chicken_dsc, 0 },  /* 专属炸鸡图标，不再与肉山重复 */
+    { 9, "清汤寡水面", "清清淡淡",     &gc_ico_soup_dsc,    1 },
+    {11, "巨无霸肉山", "堆得老高",     &gc_ico_meat_dsc,    2 },
 };
+
+/* V16 调料：名字 / 一句话说明（12px 内显示），收益绑定代价 */
+typedef struct { const char *name; const char *desc; } cond_t;
+static const cond_t CONDS[5] = {
+    { "不加", "原味，无得无失" },
+    { "麻辣", "对手多涨，自己也多涨" },
+    { "蜂蜜", "自己-8，对手也回5" },
+    { "青柠", "封对手甩锅，自己不甩" },
+    { "苦胆", "得分翻倍，下回合对手猛吃" },
+};
+#define COND_N 5
 
 /* 牌：名字 / 说明 / 图标 */
 typedef struct { const char *name; const char *desc; const lv_image_dsc_t *ico; } card_t;
@@ -255,6 +266,7 @@ typedef enum {
     PH_SETTINGS,    /* 设置：黑屏/音量/亮度 */
     PH_SETUP,       /* 选对手 */
     PH_PLAY,        /* 看意图 + 选 1 张牌 */
+    PH_COND,        /* V16 调料：吃菜前选一味 */
     PH_CHOOSE,      /* 三选一吃菜 */
     PH_REVEAL,      /* 揭晓 */
     PH_DEBUFF,      /* 挑食客人：硬吃 / 花轮换点 */
@@ -288,6 +300,15 @@ typedef struct {
     int fa_pt, fa_self, fa_in, fa_back, fa_dish, fa_intent;
     int fa_boss;       /* V15 女神专属反噬甩回量（含在 fa_back 内，仅用于文案区分） */
     int react;         /* 对手表情反应档 0..3 */
+    /* V16 四机制 */
+    int cond;                 /* 本回合调料 0..4 */
+    int seal_next;            /* 青柠：下回合封对手甩锅 */
+    int force_guzzle_next;    /* 苦胆：下回合强制对手猛吃 */
+    int habit[3], habit_i;    /* 记仇：最近3回合玩家行为类型 0进攻1防守2看牌3跳过 */
+    int habit_maj;            /* 记仇：多数习惯类型（用于"看穿了你爱XX"文案） */
+    int read_hint;            /* 本回合是否显示"看穿了你的习惯" */
+    int combo_kind, combo_n;  /* 连击：上次菜类别(-1无) + 连续同类计数 */
+    int rage_used, rage_on, rage_dish; /* 暴走：每局一次 + 本回合标志 + 实际随机菜 */
 } game_t;
 static game_t G;
 
@@ -310,15 +331,36 @@ static void pick_dishes(void) {
 
 static int choose_intent(void) {
     int ratio10 = G.aFull * 10 / G.aMax;
-    int pool[4], n = 0;
-    if (ratio10 > 6)      { pool[0]=2; pool[1]=2; pool[2]=1; pool[3]=0; n=4; }
-    else if (ratio10 < 3) { pool[0]=0; pool[1]=0; pool[2]=1; pool[3]=2; n=4; }
-    else                  { pool[0]=1; pool[1]=1; pool[2]=0; pool[3]=2; n=4; }
+    int pool[4], n = 4;
+    if (ratio10 > 6)      { pool[0]=2; pool[1]=2; pool[2]=1; pool[3]=0; }
+    else if (ratio10 < 3) { pool[0]=0; pool[1]=0; pool[2]=1; pool[3]=2; }
+    else                  { pool[0]=1; pool[1]=1; pool[2]=0; pool[3]=2; }
     /* 每升 1 星，把一个"护肚"(2) 换成"甩锅"(1) */
     for (int s = 0; s < G.star; s++) {
         for (int i = 0; i < n; i++) if (pool[i] == 2) { pool[i] = 1; break; }
     }
-    return pool[rnd(n)];
+    /* V16 对手记仇：只对常规4位，habit 攒够≥2条时按多数习惯替换 1 个槽。
+       进攻(0)→护肚(2)，防守(1)→猛吃(0)，看牌(2)→甩锅(1)。女神不生效。 */
+    G.read_hint = 0; G.habit_maj = -1;
+    int have = G.habit_i < 3 ? G.habit_i : 3;
+    if (G.foe != FOE_BOSS && have >= 2) {
+        int cnt[4] = {0,0,0,0};
+        for (int i = 0; i < have; i++) cnt[G.habit[i]]++;
+        int maj = 0;
+        for (int i = 1; i < 4; i++) if (cnt[i] > cnt[maj]) maj = i;
+        G.habit_maj = maj;
+        int target = (maj == 0) ? 2 : (maj == 1) ? 0 : (maj == 2) ? 1 : -1;
+        if (target >= 0) {
+            for (int i = 0; i < n; i++) if (pool[i] != target) { pool[i] = target; break; }
+            G.read_hint = 1;
+        }
+    }
+    int it = pool[rnd(n)];
+    /* V16 苦胆：强制猛吃；青柠：抽到甩锅改护肚。两个标志此处无条件清零防残留。 */
+    if (G.force_guzzle_next) it = 0;
+    else if (G.seal_next && it == 1) it = 2;
+    G.seal_next = 0; G.force_guzzle_next = 0;
+    return it;
 }
 
 static void new_round(void) {
@@ -327,6 +369,13 @@ static void new_round(void) {
     for (int i = 0; i < G.handN; i++) G.hand[i] = pick_card();
     pick_dishes();
     G.usedCard = -1; G.mirrorOn = G.kissOn = G.dumpOn = 0;
+    G.cond = 0; G.rage_dish = -1;   /* V16：每回合调料重置 */
+    /* V16 绝境翻盘：回合开始判断（基于上回合结算 pFull，与仿真一致），每局一次。
+       暴走=本回合得分翻倍但菜随机。提前判定以便调料页/选菜页显示提示。 */
+    G.rage_on = 0;
+    if (!G.rage_used && G.pFull * 100 / G.pMax >= 70) {
+        G.rage_on = 1; G.rage_used = 1;
+    }
     G.intent = choose_intent();
     G.sel = 0;
     G.phase = PH_PLAY;
@@ -341,6 +390,10 @@ static void new_game(int foe) {
     G.aMax = (foe == FOE_BOSS) ? FOES[foe].max : (FOES[foe].max + star * 5);
     G.swap = 2 + star;
     G.round = 1;
+    /* V16 四机制整局级字段初始化 */
+    G.combo_kind = -1; G.combo_n = 0;
+    G.habit_i = 0; G.habit[0]=G.habit[1]=G.habit[2]=0;
+    G.rage_used = 0;
     guichu_audio_voice(foe);    // 对手开场白配音
     /* 手牌由 new_round() 每回合随机发 1~3 张 */
     new_round();
@@ -358,16 +411,16 @@ static void use_card(int idx) {
     for (int i = idx; i < G.handN - 1; i++) G.hand[i] = G.hand[i+1];
     G.handN--;
     G.sel = 0;
-    G.phase = PH_CHOOSE;
+    G.phase = PH_COND;    /* V16：先选调料再选菜 */
 }
 
-/* 跳过：不用任何牌直接进选菜（usedCard=-1，对齐试玩 skipCards） */
+/* 跳过：不用任何牌直接进选调料（usedCard=-1，对齐试玩 skipCards） */
 static void skip_card(void) {
     if (G.phase != PH_PLAY) return;
     G.usedCard = -1;
     G.mirrorOn = G.kissOn = G.dumpOn = 0;
     G.sel = 0;
-    G.phase = PH_CHOOSE;
+    G.phase = PH_COND;    /* V16：跳过也先选调料 */
 }
 
 static int check_win(void) {
@@ -421,13 +474,33 @@ static void foe_turn(int transfer) {
 static void choose_dish(int idx) {
     if (G.phase != PH_CHOOSE || idx < 0 || idx >= 3) return;
     guichu_audio_sfx(GC_SFX_EAT);
-    int di = G.dishes[idx];
+    /* V16 暴走：rage_on 已在 new_round 判定，这里只按标志随机选菜（忽略玩家选择） */
+    int di = G.rage_on ? G.dishes[rnd(3)] : G.dishes[idx];
+    G.rage_dish = di;
     int dpt = DISHES[di].pt;
     int amt = G.kissOn ? dpt * 2 : dpt;
     int selfGain = 0, transfer = 0;
     if (G.dumpOn) { selfGain = 0; transfer = 0; }
     else if (G.kissOn) { selfGain = 0; transfer = amt; }
     else { selfGain = amt; transfer = 0; }
+
+    /* ===== V16 叠加顺序（严格对齐仿真）：调料 → 连击 → 暴走翻倍 → 写 pFull ===== */
+    if (G.cond == 1) {                       /* 麻辣 */
+        selfGain = selfGain * 13 / 10;
+        transfer = transfer * 15 / 10 + 1;
+    } else if (G.cond == 2) {                /* 蜂蜜：自己-8 */
+        selfGain -= 8; if (selfGain < 0) selfGain = 0;
+    } else if (G.cond == 3) {                /* 青柠：自己这回合不甩 */
+        transfer = 0;
+    } else if (G.cond == 4) {                /* 苦胆：得分翻倍 */
+        selfGain = selfGain * 2;
+    }
+    /* 连击：同类菜累积，×1.2 / ×1.5，第3盘起额外 +2 撑腹（暴食代价） */
+    if (DISHES[di].kind == G.combo_kind) G.combo_n++;
+    else { G.combo_n = 1; G.combo_kind = DISHES[di].kind; }
+    if (G.combo_n == 2) selfGain = selfGain * 12 / 10;
+    else if (G.combo_n >= 3) { selfGain = selfGain * 15 / 10; G.pFull += 2; }
+    if (G.rage_on) selfGain = selfGain * 2;  /* 暴走：得分翻倍 */
 
     G.pFull += selfGain - DIGEST;
     if (G.pFull < 0) G.pFull = 0;
@@ -436,7 +509,18 @@ static void choose_dish(int idx) {
     G.r_pt = dpt; G.r_amt = amt; G.r_self = selfGain; G.r_trans = transfer;
     G.r_kiss = G.kissOn; G.r_dump = G.dumpOn; G.r_dish = di;
 
+    /* 行为记录（记仇用）：2醉吻=进攻 1砸杯/3清口=防守 0看穿=看牌 -1按菜分 大菜=进攻 */
+    int habit;
+    if (G.usedCard == 2) habit = 0;
+    else if (G.usedCard == 1 || G.usedCard == 3) habit = 1;
+    else if (G.usedCard == 0) habit = 2;
+    else habit = (dpt >= 9) ? 0 : 3;
+    G.habit[G.habit_i % 3] = habit; G.habit_i++;
+
     foe_turn(transfer);
+
+    /* 蜂蜜：对手回5，必须在 foe_turn 之后（否则被对手自涨覆盖） */
+    if (G.cond == 2) { G.aFull -= 5; if (G.aFull < 0) G.aFull = 0; }
 
     if (!check_win()) { G.phase = PH_REVEAL; G.sel = 0; }
 }
@@ -867,6 +951,34 @@ static void refresh_setup(void) {
     refresh_sel(G.sel);
 }
 
+/* V16 调料页：吃菜前选一味，收益绑定代价 */
+static void refresh_cond(void) {
+    set_dialog_h(106);
+    lv_obj_add_flag(g_kanban, LV_OBJ_FLAG_HIDDEN);
+    set_art(FOE_ART[G.foe][0], 46, 150);
+    static char buf[80];
+    snprintf(buf, sizeof(buf), "回合 %d/%d", G.round, MAX_ROUND); set_text(g_title, buf);
+    set_text(g_intent, "本回合加什么料");
+    set_text(g_msg, "一味调料，有得有失");
+    set_text(g_hint, G.rage_on ? "暴走中：得分翻倍，菜随机！" : "选一味再吃菜 · 上下选 OK 定");
+    set_text(g_line1, ""); set_text(g_line2, "");
+    layout_items(COND_N, 190, false);   /* 横排5项，每项约38px宽 */
+    /* 图标占位：不加=清汤 麻辣=辣椒 蜂蜜=炸鸡 青柠=看穿 苦胆=肉山 */
+    static const lv_image_dsc_t *const ico[COND_N] = {
+        &gc_ico_soup_dsc, &gc_ico_chili_dsc, &gc_ico_chicken_dsc, &gc_ico_mirror_dsc, &gc_ico_meat_dsc
+    };
+    static const char *const sub[COND_N] = { "原味", "双涨", "回血", "封甩", "翻倍" };
+    for (int i = 0; i < COND_N; i++) {
+        set_item_ico(i, ico[i]);
+        set_item_name_font(i, 12);
+        set_text(g_item_name[i], CONDS[i].name);
+        set_text(g_item_sub[i], sub[i]);
+    }
+    /* 选中调料的完整说明放对话框（窄卡放不下长句），与选牌页一致 */
+    set_text(g_line2, fit_line(CONDS[G.sel >= 0 && G.sel < COND_N ? G.sel : 0].desc, 17));
+    refresh_sel(G.sel);
+}
+
 static void refresh_play(void) {
     set_dialog_h(106);
     /* 看板娘隐藏到屏外（切 1x1 语义：位置移走，尺寸保持内容） */
@@ -878,7 +990,12 @@ static void refresh_play(void) {
     set_text(g_intent, "对手这回合要：");
     snprintf(buf, sizeof(buf), "%s — %s", INTENTS[G.intent].name, INTENTS[G.intent].hint);
     set_text(g_msg, fit_line(buf, 17));
-    if (show_advice()) {
+    /* V16 记仇明示：常规对手攒够习惯后，提示"它看穿了你爱XX"，促使换打法 */
+    if (G.read_hint) {
+        static const char *habit_txt[4] = { "猛甩", "稳守", "看牌", "闷吃" };
+        snprintf(buf, sizeof(buf), "它看穿了你爱%s，换招吧", habit_txt[G.habit_maj >= 0 && G.habit_maj < 4 ? G.habit_maj : 3]);
+        set_text(g_hint, fit_line(buf, 17));
+    } else if (show_advice()) {
         static const char *adv[3] = { "建议用「醉吻」反击猛吃", "建议用「砸杯」挡甩锅", "建议用「清口」稳住" };
         set_text(g_hint, fit_line(adv[G.intent], 17));
     } else set_text(g_hint, "看准意图，只选 1 张牌");
@@ -917,7 +1034,7 @@ static void refresh_choose(void) {
     snprintf(buf, sizeof(buf), "回合 %d/%d", G.round, MAX_ROUND); set_text(g_title, buf);
     set_text(g_intent, "本回合用牌：");
     set_text(g_msg, G.usedCard >= 0 ? CARDS[G.usedCard].name : "不用牌");
-    set_text(g_hint, "② 三选一吃菜 · 卖相骗人");
+    set_text(g_hint, G.rage_on ? "暴走：得分翻倍，但菜随机！" : "② 三选一吃菜 · 卖相骗人");
     set_text(g_line1, fit_line(G.mirrorOn ? "看穿生效：已显示真实分数" : HINTS[(G.round - 1) % HINT_N], 17));
     set_text(g_line2, "");
     layout_items(3, 190, false);
@@ -940,8 +1057,13 @@ static void refresh_reveal(void) {
     static char buf[80];
     snprintf(buf, sizeof(buf), "回合 %d 揭晓", G.round); set_text(g_title, buf);
     set_text(g_intent, "③ 揭晓");
-    snprintf(buf, sizeof(buf), "你选「%s」真实 %d 分%s", DISHES[G.r_dish].name,
-             G.r_pt, G.r_kiss ? " ×2" : "");
+    /* V16：选菜行拼机制标记（暴走/连吃/调料），精简避免 17 字出框 */
+    const char *tags = "";
+    if (G.rage_on) tags = "暴走!";
+    else if (G.combo_n >= 2) tags = G.combo_n >= 3 ? "连吃×3" : "连吃×2";
+    else if (G.cond > 0) tags = CONDS[G.cond].name;
+    snprintf(buf, sizeof(buf), "%s你选「%s」%d分%s", tags,
+             DISHES[G.r_dish].name, G.r_pt, G.r_kiss ? "×2" : "");
     set_text(g_msg, fit_line(buf, 17));
     snprintf(buf, sizeof(buf), "你自涨 +%d / 甩给对手 +%d", G.r_self, G.r_trans);
     set_text(g_hint, fit_line(buf, 17));
@@ -1019,6 +1141,7 @@ static void render_current(void) {
         case PH_SETTINGS:     refresh_settings();     break;
         case PH_SETUP:        refresh_setup();        break;
         case PH_PLAY:         refresh_play();         break;
+        case PH_COND:         refresh_cond();         break;
         case PH_CHOOSE:       refresh_choose();       break;
         case PH_REVEAL:       refresh_reveal();       break;
         case PH_DEBUFF:       refresh_debuff();       break;
@@ -1048,6 +1171,7 @@ static int item_count(void) {
         case PH_SETTINGS: return 3;
         case PH_SETUP: return FOE_NORMAL_N + load_boss();  /* 解锁后5位对手 */
         case PH_PLAY:  return G.handN + 1;   /* 手牌 + 跳过卡 */
+        case PH_COND:  return COND_N;        /* V16 调料 5 味 */
         case PH_CHOOSE:return 3;
         case PH_DEBUFF:return 2;
         default: return 0;
@@ -1117,6 +1241,7 @@ static void handle_btn(bsp_btn_t btn, bsp_btn_ev_t ev) {
                 break;
             case PH_SETUP:       new_game(G.sel);                  break;
             case PH_PLAY:        if (G.sel == G.handN) skip_card(); else use_card(G.sel); break;
+            case PH_COND:        G.cond = (G.sel >= 0 && G.sel < COND_N) ? G.sel : 0; G.sel = 0; G.phase = PH_CHOOSE; break;
             case PH_CHOOSE:      choose_dish(G.sel);                  break;
             case PH_REVEAL:      after_reveal();                      break;
             case PH_DEBUFF:      handle_debuff(G.sel == 1 ? 1 : 0);   break;
