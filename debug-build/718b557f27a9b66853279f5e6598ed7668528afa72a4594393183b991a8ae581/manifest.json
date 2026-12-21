@@ -1,0 +1,48 @@
+{
+  "app_descriptor": {
+    "embedded_elf_sha256": "85e0ccda373608cb66a5b91adf9f8b13e179cb854f3e4bdba1e30be967ab7390",
+    "idf_version": "v5.5.3",
+    "project_name": "FoloToy-AI-Passport",
+    "version": "682faa1"
+  },
+  "app_elf_sha256": "85e0ccda373608cb66a5b91adf9f8b13e179cb854f3e4bdba1e30be967ab7390",
+  "files": {
+    "FoloToy-AI-Passport-full.bin": {
+      "sha256": "718b557f27a9b66853279f5e6598ed7668528afa72a4594393183b991a8ae581",
+      "size": 2592160
+    },
+    "FoloToy-AI-Passport.bin": {
+      "sha256": "4d1435f481f853902b4c62f01c3689576532893a94baf1d25fe4723abdd09767",
+      "size": 2526624
+    },
+    "FoloToy-AI-Passport.elf": {
+      "sha256": "85e0ccda373608cb66a5b91adf9f8b13e179cb854f3e4bdba1e30be967ab7390",
+      "size": 12033616
+    },
+    "FoloToy-AI-Passport.map": {
+      "sha256": "5a4ff93f2a09e0e895d9aa763f08fa774b3681425a8d4009a4abb9ac8f9b73cd",
+      "size": 4290321
+    },
+    "bootloader/bootloader.bin": {
+      "sha256": "3617cd1817fae6e310b4c7d40e2acf32a21265092a95d5963b836bae27e52169",
+      "size": 21024
+    },
+    "flash_args": {
+      "sha256": "47b41ecad2f47a32183a27302b195835d8d1f097fc2422b90b9b0740c0b94582",
+      "size": 156
+    },
+    "partition_table/partition-table.bin": {
+      "sha256": "420931e3f5af072d899b5357c043fd9f283bf165fc9df6113b6d43d82b48a06d",
+      "size": 3072
+    }
+  },
+  "flash_size_bytes": 8388608,
+  "full_bin_sha256": "718b557f27a9b66853279f5e6598ed7668528afa72a4594393183b991a8ae581",
+  "image_offsets": {
+    "FoloToy-AI-Passport.bin": 65536,
+    "bootloader/bootloader.bin": 0,
+    "partition_table/partition-table.bin": 32768
+  },
+  "schema_version": 1,
+  "target": "esp32c3"
+}
