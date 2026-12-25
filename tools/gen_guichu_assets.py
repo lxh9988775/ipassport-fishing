@@ -85,6 +85,12 @@ ICON_NAMES = [
     ("gc_ico_star",   "ico升星_透明.png"),
     ("gc_ico_limit",  "ico极限_透明.png"),
     ("gc_ico_fierce", "ico对手更凶_透明.png"),
+    # V17 调料专属徽章（金框+深棕底+卡通主体，与技能卡同风格）
+    ("gc_ico_cond_plain", "ico调料原味_透明.png"),
+    ("gc_ico_cond_spicy", "ico调料麻辣_透明.png"),
+    ("gc_ico_cond_honey", "ico调料蜂蜜_透明.png"),
+    ("gc_ico_cond_lime",  "ico调料青柠_透明.png"),
+    ("gc_ico_cond_bitter","ico调料苦胆_透明.png"),
 ]
 ICONS_40 = [(n, f, 40, 40, ICON) for n, f in ICON_NAMES]
 

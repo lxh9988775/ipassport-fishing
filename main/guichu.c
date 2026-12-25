@@ -116,14 +116,14 @@ static const dish_t DISHES[4] = {
     {11, "巨无霸肉山", "堆得老高",     &gc_ico_meat_dsc,    2 },
 };
 
-/* V16 调料：名字 / 一句话说明（12px 内显示），收益绑定代价 */
-typedef struct { const char *name; const char *desc; } cond_t;
+/* V16 调料：名字 / 一句话说明（12px 内显示）/ 专属图标，收益绑定代价 */
+typedef struct { const char *name; const char *desc; const lv_image_dsc_t *ico; } cond_t;
 static const cond_t CONDS[5] = {
-    { "不加", "原味，无得无失" },
-    { "麻辣", "对手多涨，自己也多涨" },
-    { "蜂蜜", "自己-8，对手也回5" },
-    { "青柠", "封对手甩锅，自己不甩" },
-    { "苦胆", "得分翻倍，下回合对手猛吃" },
+    { "不加", "原味，无得无失",       &gc_ico_cond_plain_dsc  },
+    { "麻辣", "对手多涨，自己也多涨", &gc_ico_cond_spicy_dsc  },
+    { "蜂蜜", "自己-8，对手也回5",    &gc_ico_cond_honey_dsc  },
+    { "青柠", "封对手甩锅，自己不甩", &gc_ico_cond_lime_dsc   },
+    { "苦胆", "得分翻倍，下回合对手猛吃", &gc_ico_cond_bitter_dsc },
 };
 #define COND_N 5
 
@@ -963,13 +963,10 @@ static void refresh_cond(void) {
     set_text(g_hint, G.rage_on ? "暴走中：得分翻倍，菜随机！" : "选一味再吃菜 · 上下选 OK 定");
     set_text(g_line1, ""); set_text(g_line2, "");
     layout_items(COND_N, 190, false);   /* 横排5项，每项约38px宽 */
-    /* 图标占位：不加=清汤 麻辣=辣椒 蜂蜜=炸鸡 青柠=看穿 苦胆=肉山 */
-    static const lv_image_dsc_t *const ico[COND_N] = {
-        &gc_ico_soup_dsc, &gc_ico_chili_dsc, &gc_ico_chicken_dsc, &gc_ico_mirror_dsc, &gc_ico_meat_dsc
-    };
+    /* V17：五枚调料专属徽章，与 CONDS 一一绑定，不再凑数复用 */
     static const char *const sub[COND_N] = { "原味", "双涨", "回血", "封甩", "翻倍" };
     for (int i = 0; i < COND_N; i++) {
-        set_item_ico(i, ico[i]);
+        set_item_ico(i, CONDS[i].ico);
         set_item_name_font(i, 12);
         set_text(g_item_name[i], CONDS[i].name);
         set_text(g_item_sub[i], sub[i]);
