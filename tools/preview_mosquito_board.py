@@ -224,6 +224,10 @@ def main():
         dev = dev.resize((W, H), Image.LANCZOS)
         dev.save(os.path.join(OUT, "real_device_before.png"))
         items.append(("DEVICE BEFORE", dev))
+    # 用户 r6 真机照片：证明 12px 字库漏扫 mosquito.c 导致「烧」变方框
+    tofu = os.path.join(OUT, "real_frames", "user_a_crop.png")
+    if os.path.exists(tofu):
+        items.append(("DEVICE r6 TOFU", Image.open(tofu).convert("RGB").resize((W, H), Image.LANCZOS)))
     items.append(("REAL V3 COVER", real))
     for k, im in scenes:
         items.append(("BOARD " + k.upper(), im.convert("RGB")))
@@ -232,7 +236,7 @@ def main():
     rows = (len(items) + cols - 1) // cols
     canvas = Image.new("RGB", (W * cols + 10 * (cols + 1), (H + 24) * rows + 46), (238, 232, 220))
     d = ImageDraw.Draw(canvas)
-    d.text((10, 8), "第1格：真机旧版(修复前)  |  第2格：试玩版真实渲染  |  其余：修复后固件按源码坐标预览",
+    d.text((10, 8), "第1格：真机旧版(修复前)  |  第2格：r6真机缺字证据  |  第3格：试玩版真实渲染  |  其余：修复后固件按源码坐标预览",
            font=F(13), fill=(36, 31, 26))
     for idx, (label, im) in enumerate(items):
         col, row = idx % cols, idx // cols

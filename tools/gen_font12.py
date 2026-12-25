@@ -39,7 +39,9 @@ SRC_PET_LOGIC = os.path.join(ROOT, "main", "pet_logic.c")
 SRC_MAIN = os.path.join(ROOT, "main", "main.c")
 # 鬼厨擂台应用文案共用同一份子集字库，必须一并扫描，否则屏上出方框
 SRC_GUICHU = os.path.join(ROOT, "main", "guichu.c")
-SRC_FILES = [SRC_C, SRC_LOGIC, SRC_PET, SRC_PET_LOGIC, SRC_MAIN, SRC_GUICHU]
+# 灯下拍蚊应用文案共用同一份子集字库，必须一并扫描，否则屏上「烧/叮/墨」出方框
+SRC_MOSQ = os.path.join(ROOT, "main", "mosquito.c")
+SRC_FILES = [SRC_C, SRC_LOGIC, SRC_PET, SRC_PET_LOGIC, SRC_MAIN, SRC_GUICHU, SRC_MOSQ]
 CONV = r"C:/Users/8605464/.workbuddy/binaries/node/workspace/node_modules/lv_font_conv/lv_font_conv.js"
 
 

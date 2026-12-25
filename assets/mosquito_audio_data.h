@@ -6,11 +6,11 @@
 
 extern const uint8_t mq_sfx_slap_data[13440];
 #define mq_sfx_slap_len 13440
-extern const uint8_t mq_sfx_bite_data[11520];
-#define mq_sfx_bite_len 11520
+extern const uint8_t mq_sfx_bite_data[10880];
+#define mq_sfx_bite_len 10880
 extern const uint8_t mq_sfx_turn_data[10880];
 #define mq_sfx_turn_len 10880
-extern const uint8_t mq_sfx_buzz_data[51200];
-#define mq_sfx_buzz_len 51200
+extern const uint8_t mq_sfx_buzz_data[64000];
+#define mq_sfx_buzz_len 64000
 
 #endif
