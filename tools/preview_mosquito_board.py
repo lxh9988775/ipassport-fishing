@@ -79,10 +79,26 @@ def draw_trail(im, pts, upto, alpha=1.0):
 def board_cover():
     im = Image.open(os.path.join(ART, "mq_cover.png")).convert("RGBA")
     d = ImageDraw.Draw(im)
-    d.text((W / 2, 257), "最高连击 0", font=F(12), fill=(122, 110, 92), anchor="mm")
-    for i, t in enumerate(["按 OK 开始", "换一只蚊子", "音效：开"]):
-        d.text((W / 2, 277 + i * 17), "> %s <" % t if i == 0 else t,
+    d.text((W / 2, 242), "最高第 1 关 · 连击 0", font=F(12), fill=(92, 82, 68), anchor="mm")
+    for i, t in enumerate(["按 OK 开始", "换一只蚊子", "音效：开", "挑战榜"]):
+        d.text((W / 2, 263 + i * 15), "> %s <" % t if i == 0 else t,
                font=F(12), fill=(197, 68, 47) if i == 0 else (36, 31, 26), anchor="mm")
+    return im
+
+
+def board_board():
+    im = Image.new("RGB", (W, H), (233, 221, 194))
+    d = ImageDraw.Draw(im)
+    d.text((W / 2, 42), "挑战榜", font=F(16), fill=(197, 68, 47), anchor="mm")
+    d.line((24, 60, W - 24, 60), fill=(36, 31, 26), width=1)
+    rows = [("最高关卡", "第 1 关"), ("最高连击", "0 连"), ("单局拍蚊", "0 只"),
+            ("累计拍蚊", "0 只"), ("百蚊挑战", "0 / 100")]
+    for i, (k, v) in enumerate(rows):
+        y = 84 + i * 34
+        d.text((24, y), k, font=F(12), fill=(92, 82, 68), anchor="lm")
+        d.text((216, y), v, font=F(16), fill=(36, 31, 26), anchor="rm")
+    d.line((24, 262, W - 24, 262), fill=(36, 31, 26), width=1)
+    d.text((W / 2, 284), "按 OK 或长按返回", font=F(12), fill=(92, 82, 68), anchor="mm")
     return im
 
 
@@ -217,6 +233,7 @@ def main():
 
     scenes = [
         ("cover", board_cover()),
+        ("board", board_board()),
         ("show", board_show()),
         ("input", board_input()),
         ("gone", board_trail_gone()),

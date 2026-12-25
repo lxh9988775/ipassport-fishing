@@ -1,15 +1,15 @@
 /*
- * mosquito.c - 香尽一拍 应用层（AI Passport / ESP32-C3 / LVGL v9, 240x320, 三键）
+ * mosquito.c - 是蚊子就拍死它 应用层（AI Passport / ESP32-C3 / LVGL v9, 240x320, 三键）
  *
- * 与「香尽一拍_水墨试玩版V3.html」同源玩法与坐标（360x480 → 240x320，S=2/3）：
+ * 与「灯下拍蚊_水墨试玩版V3.html」同源玩法与坐标（360x480 → 240x320，S=2/3）：
  *   蚊子沿路线飞过 → 淡墨痕迹留在屏上 → 盘香点燃开始倒计时 → 玩家按 ↑/↓ 复现 5 步
  *   → 前 4 下只记进度，最后一下才在终点墨滴炸开；按错或香尽被叮起小红疙瘩。
  *   1–3 关有箭头提示（作答开头闪现后消散）；4–9 关只看墨线；10 关起墨线时隐时现
  *   且难度递增；作答期轨迹展示 5 秒后消失，每 5 关减 1 秒，最低 1 秒；
  *   盘香时限随关卡递减；30 关后蚊子飞行逐步加速。4 种童画水墨小蚊子每关随机。
  *
- * 三键：UP / DOWN 复现升降（封面用于选菜单），OK 开始 / 确认。
- * 存档：NVS 命名空间 "mq_save"，只存最高连击与音量。
+ * 三键：UP / DOWN 复现升降（封面用于选菜单），OK 开始 / 确认，长按 OK 回主界面。
+ * 存档：NVS 命名空间 "mq_save"，存最高关卡/最高连击/单局与累计拍蚊数/音量，封面「挑战榜」可查。
  *
  * LVGL 铁律（本工程血泪教训，务必遵守）：
  *   1) 所有 lv_obj_* 只在 bsp_lvgl_lock 内调用。
@@ -104,23 +104,34 @@ static int rnd_pct(void) { return (int)(rnd_u32() % 100); }
 
 /* ===================== 存档 ===================== */
 #define NV_NS "mq_save"
-static uint16_t g_best = 0;
+static uint16_t g_best = 0;         /* 最高连击 */
+static uint16_t g_best_level = 1;   /* 最高关卡 */
+static uint16_t g_best_run = 0;     /* 单局最多拍死 */
+static uint32_t g_total_kills = 0;  /* 累计拍死 */
+static uint16_t g_run_kills = 0;    /* 本局拍死 */
 static uint8_t g_vol = 60;
 
 static void save_load(void) {
     nvs_handle_t h;
     if (nvs_open(NV_NS, NVS_READWRITE, &h) == ESP_OK) {
-        uint16_t b = 0;
+        uint16_t u16 = 0;
+        uint32_t u32 = 0;
         uint8_t v = 60;
-        if (nvs_get_u16(h, "best", &b) == ESP_OK) g_best = b;
+        if (nvs_get_u16(h, "best", &u16) == ESP_OK) g_best = u16;
+        if (nvs_get_u16(h, "lvl", &u16) == ESP_OK && u16 > 0) g_best_level = u16;
+        if (nvs_get_u16(h, "run", &u16) == ESP_OK) g_best_run = u16;
+        if (nvs_get_u32(h, "kill", &u32) == ESP_OK) g_total_kills = u32;
         if (nvs_get_u8(h, "vol", &v) == ESP_OK) g_vol = v;
         nvs_close(h);
     }
 }
-static void save_best(void) {
+static void save_stats(void) {
     nvs_handle_t h;
     if (nvs_open(NV_NS, NVS_READWRITE, &h) == ESP_OK) {
         nvs_set_u16(h, "best", g_best);
+        nvs_set_u16(h, "lvl", g_best_level);
+        nvs_set_u16(h, "run", g_best_run);
+        nvs_set_u32(h, "kill", g_total_kills);
         nvs_commit(h);
         nvs_close(h);
     }
@@ -142,7 +153,8 @@ typedef enum {
     ST_BITE,
     ST_MISSWAIT,
     ST_CLEAR,
-    ST_OVER
+    ST_OVER,
+    ST_BOARD
 } state_t;
 
 typedef struct { int x, y; } pt_t;
@@ -205,15 +217,20 @@ static lv_obj_t *g_mosq, *g_front, *g_burst, *g_bump[3], *g_coil;
 static lv_obj_t *g_hud, *g_bar;
 static lv_obj_t *g_lbl_lv, *g_lbl_badge, *g_lbl_combo, *g_hud_dot[3];
 static lv_obj_t *g_lbl_msg, *g_lbl_sub;
-static lv_obj_t *g_lbl_cover_menu[3], *g_lbl_cover_best;
+static lv_obj_t *g_lbl_cover_menu[4], *g_lbl_cover_best;
 static lv_obj_t *g_lbl_over_info, *g_lbl_over_tip;
+static lv_obj_t *g_board, *g_lbl_board_title, *g_lbl_board[5], *g_lbl_board_val[5], *g_lbl_board_tip;
 
 static QueueHandle_t s_btn_q = NULL;
 
 static const char *s_last_lv = NULL, *s_last_badge = NULL, *s_last_combo = NULL;
 static const char *s_last_msg = NULL, *s_last_sub = NULL, *s_last_best = NULL;
 static const char *s_last_over = NULL, *s_last_over_tip = NULL;
-static const char *s_last_menu[3] = { NULL, NULL, NULL };
+static const char *s_last_menu[4] = { NULL, NULL, NULL, NULL };
+static const char *s_last_board_title = NULL, *s_last_board_tip = NULL;
+static const char *s_last_board[5] = { NULL, NULL, NULL, NULL, NULL };
+static const char *s_last_board_val[5] = { NULL, NULL, NULL, NULL, NULL };
+static int s_board_on = -1;
 static char s_buf[4][64];
 static int s_slot = 0;
 static const char *fmt(const char *f, ...) {
@@ -359,11 +376,11 @@ static void build_ui(void) {
 
     /* 封面（全屏 RGB565）+ 封面菜单（后建，在封面之上） */
     g_cover = make_img(&mq_cover_dsc, 0, 0);
-    g_lbl_cover_best = make_label(lv_scr_act(), 10, 250, &fishing_cjk_12, C_SUB);
+    g_lbl_cover_best = make_label(lv_scr_act(), 10, 236, &fishing_cjk_12, C_SUB);
     lv_obj_set_width(g_lbl_cover_best, SCR_W - 20);
     lv_obj_set_style_text_align(g_lbl_cover_best, LV_TEXT_ALIGN_CENTER, 0);
-    for (int i = 0; i < 3; i++) {
-        g_lbl_cover_menu[i] = make_label(lv_scr_act(), 10, 270 + i * 17,
+    for (int i = 0; i < 4; i++) {
+        g_lbl_cover_menu[i] = make_label(lv_scr_act(), 10, 256 + i * 15,
                                          &fishing_cjk_12, C_INK);
         lv_obj_set_width(g_lbl_cover_menu[i], SCR_W - 20);
         lv_obj_set_style_text_align(g_lbl_cover_menu[i], LV_TEXT_ALIGN_CENTER, 0);
@@ -378,8 +395,34 @@ static void build_ui(void) {
     lv_obj_set_width(g_lbl_over_tip, SCR_W - 20);
     lv_obj_set_style_text_align(g_lbl_over_tip, LV_TEXT_ALIGN_CENTER, 0);
 
+    /* 挑战榜：整屏不透明面板，不显示时移出屏外（铁律 10，不用 HIDDEN 恢复） */
+    make_panel(&g_board, SCR_W, 0, SCR_W, SCR_H);
+    g_lbl_board_title = make_label(g_board, 10, 36, &fishing_cjk_16, C_RED);
+    lv_obj_set_width(g_lbl_board_title, SCR_W - 20);
+    lv_obj_set_style_text_align(g_lbl_board_title, LV_TEXT_ALIGN_CENTER, 0);
+    static const char *ROWS[5] = { "最高关卡", "最高连击", "单局拍蚊", "累计拍蚊", "百蚊挑战" };
+    for (int i = 0; i < 5; i++) {
+        int y = 78 + i * 34;
+        g_lbl_board[i] = make_label(g_board, 24, y, &fishing_cjk_12, C_SUB);
+        g_lbl_board_val[i] = make_label(g_board, 120, y, &fishing_cjk_16, C_INK);
+        lv_obj_set_width(g_lbl_board_val[i], 96);
+        lv_obj_set_style_text_align(g_lbl_board_val[i], LV_TEXT_ALIGN_RIGHT, 0);
+        set_text_cached(g_lbl_board[i], ROWS[i], &s_last_board[i]);
+    }
+    g_lbl_board_tip = make_label(g_board, 10, 278, &fishing_cjk_12, C_SUB);
+    lv_obj_set_width(g_lbl_board_tip, SCR_W - 20);
+    lv_obj_set_style_text_align(g_lbl_board_tip, LV_TEXT_ALIGN_CENTER, 0);
+    set_text_cached(g_lbl_board_tip, "按 OK 或长按返回", &s_last_board_tip);
+    set_text_cached(g_lbl_board_title, "挑战榜", &s_last_board_title);
+
     /* 铁律 5：全屏底图沉底 */
     lv_obj_move_to_index(g_bg, 0);
+}
+
+static void board_show(bool on) {
+    if (s_board_on == (int)on) return;
+    s_board_on = (int)on;
+    lv_obj_set_pos(g_board, on ? 0 : SCR_W, 0);
 }
 
 /* ===================== 轨迹绘制 ===================== */
@@ -450,6 +493,7 @@ static void begin_level(void) {
     gen_path();
     cursor = 0;
     mosq_idx = (int)(rnd_u32() % 4);
+    if (level > g_best_level) { g_best_level = (uint16_t)level; save_stats(); }
     state = ST_SHOW;
     t_start = now_ms();
     coil_hold_ms = 0;
@@ -457,7 +501,7 @@ static void begin_level(void) {
 }
 
 static void start_game(void) {
-    level = 1; combo = 0; bumps = 0;
+    level = 1; combo = 0; bumps = 0; g_run_kills = 0;
     for (int i = 0; i < 3; i++) hide_img(g_bump[i]);
     hide_img(g_cover);
     hide_img(g_over);
@@ -490,6 +534,10 @@ static void input_dir(int d, uint32_t now) {
     cursor++;
     if (cursor >= ROUNDS) {
         /* 只有最后一下才把蚊子打爆 */
+        g_run_kills++;
+        g_total_kills++;
+        if (g_run_kills > g_best_run) g_best_run = g_run_kills;
+        save_stats();
         burst_active = 1;
         img_center(g_burst, BURST_DSC[0], path[ROUNDS].x, path[ROUNDS].y);
         hide_img(g_mosq);
@@ -505,16 +553,30 @@ static void input_dir(int d, uint32_t now) {
     }
 }
 
+static void back_to_cover(void) {
+    mosquito_audio_buzz(false);
+    state = ST_COVER;
+    cover_sel = 0;
+    board_show(false);
+    hide_img(g_over);
+    set_text_cached(g_lbl_over_info, "", &s_last_over);
+    set_text_cached(g_lbl_over_tip, "", &s_last_over_tip);
+    mosquito_audio_sfx(MQ_SFX_KEY);
+}
+
 static void cover_ok(void) {
     if (cover_sel == 0) {
         start_game();
     } else if (cover_sel == 1) {
         mosq_idx = (mosq_idx + 1) % 4;
         mosquito_audio_sfx(MQ_SFX_KEY);
-    } else {
+    } else if (cover_sel == 2) {
         g_vol = (uint8_t)(g_vol >= 50 ? 0 : 60);
         mosquito_audio_set_volume(g_vol);
         save_vol();
+        mosquito_audio_sfx(MQ_SFX_KEY);
+    } else {
+        state = ST_BOARD;
         mosquito_audio_sfx(MQ_SFX_KEY);
     }
 }
@@ -522,12 +584,13 @@ static void cover_ok(void) {
 /* ===================== 每帧状态推进（绝对时间，低帧率不卡） ===================== */
 static void step(uint32_t now) {
     if (state == ST_COVER) {
+        board_show(false);
         img_set_src(g_cover, &mq_cover_dsc);
         set_text_cached(g_lbl_cover_best,
-                        fmt("最高连击 %d", g_best), &s_last_best);
-        static const char *MENU[3] = { "按 OK 开始", "换一只蚊子", "音效：开" };
-        static int menu_col[3] = { -1, -1, -1 };
-        for (int i = 0; i < 3; i++) {
+                        fmt("最高第 %d 关 · 连击 %d", g_best_level, g_best), &s_last_best);
+        static const char *MENU[4] = { "按 OK 开始", "换一只蚊子", "音效：开", "挑战榜" };
+        static int menu_col[4] = { -1, -1, -1, -1 };
+        for (int i = 0; i < 4; i++) {
             const char *txt = (i == 2 && g_vol == 0) ? "音效：关" : MENU[i];
             set_text_cached(g_lbl_cover_menu[i],
                             i == cover_sel ? fmt("> %s <", txt) : txt, &s_last_menu[i]);
@@ -540,9 +603,22 @@ static void step(uint32_t now) {
         return;
     }
 
+    if (state == ST_BOARD) {
+        board_show(true);
+        set_text_cached(g_lbl_cover_best, "", &s_last_best);
+        for (int i = 0; i < 4; i++) set_text_cached(g_lbl_cover_menu[i], "", &s_last_menu[i]);
+        set_text_cached(g_lbl_board_val[0], fmt("第 %d 关", g_best_level), &s_last_board_val[0]);
+        set_text_cached(g_lbl_board_val[1], fmt("%d 连", g_best), &s_last_board_val[1]);
+        set_text_cached(g_lbl_board_val[2], fmt("%d 只", g_best_run), &s_last_board_val[2]);
+        set_text_cached(g_lbl_board_val[3], fmt("%d 只", g_total_kills), &s_last_board_val[3]);
+        set_text_cached(g_lbl_board_val[4], fmt("%d / 100", g_total_kills), &s_last_board_val[4]);
+        return;
+    }
+
     /* 游戏/结束态清空封面菜单标签，防止与底部信息栏叠字（切空文本，不依赖 HIDDEN 恢复） */
+    board_show(false);
     set_text_cached(g_lbl_cover_best, "", &s_last_best);
-    for (int i = 0; i < 3; i++) set_text_cached(g_lbl_cover_menu[i], "", &s_last_menu[i]);
+    for (int i = 0; i < 4; i++) set_text_cached(g_lbl_cover_menu[i], "", &s_last_menu[i]);
 
     if (state == ST_SHOW) {
         int total = step_ms() * ROUNDS;
@@ -754,6 +830,11 @@ static uint32_t g_last_key_ms = 0;
 static bsp_btn_t g_last_key_btn = (bsp_btn_t)-1;
 
 static void handle_btn(bsp_btn_t btn, bsp_btn_ev_t ev) {
+    /* 长按 OK 随时回主界面（BSP_BTN_LONG 为长按开始，后续不会补发 CLICK） */
+    if (ev == BSP_BTN_LONG && btn == BSP_BTN_OK && state != ST_COVER) {
+        back_to_cover();
+        return;
+    }
     if (ev != BSP_BTN_CLICK) return;
     uint32_t t = now_ms();
     if (btn == g_last_key_btn && (uint32_t)(t - g_last_key_ms) < KEY_DEBOUNCE_MS) return;
@@ -762,13 +843,21 @@ static void handle_btn(bsp_btn_t btn, bsp_btn_ev_t ev) {
 
     if (state == ST_COVER) {
         if (btn == BSP_BTN_UP) {
-            cover_sel = (cover_sel + 2) % 3;
+            cover_sel = (cover_sel + 3) % 4;
             mosquito_audio_sfx(MQ_SFX_KEY);
         } else if (btn == BSP_BTN_DOWN) {
-            cover_sel = (cover_sel + 1) % 3;
+            cover_sel = (cover_sel + 1) % 4;
             mosquito_audio_sfx(MQ_SFX_KEY);
         } else if (btn == BSP_BTN_OK) {
             cover_ok();
+        }
+        return;
+    }
+    if (state == ST_BOARD) {
+        if (btn == BSP_BTN_OK || btn == BSP_BTN_UP || btn == BSP_BTN_DOWN) {
+            state = ST_COVER;
+            cover_sel = 0;
+            mosquito_audio_sfx(MQ_SFX_KEY);
         }
         return;
     }

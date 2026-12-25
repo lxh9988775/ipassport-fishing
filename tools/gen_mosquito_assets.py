@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-gen_mosquito_assets.py - 烘焙「香尽一拍」240x320 板子美术资产并输出 LVGL v9 C 数组。
+gen_mosquito_assets.py - 烘焙「是蚊子就拍死它」240x320 板子美术资产并输出 LVGL v9 C 数组。
 
 与 build/mosquito_ui/灯下拍蚊_水墨试玩版V3.html 同源坐标：
   试玩版 360x480 → 板子 240x320，缩放系数 S = 2/3。
@@ -327,8 +327,9 @@ def build_images():
     draw_seal(cd, 312 * S, 178 * S, 22, 1.0)
     cover.alpha_composite(coil_frames[0], (int(290 * S - 44), int(300 * S - 44)))
     cd = ImageDraw.Draw(cover)
-    cd.text((152 * S, 92 * S), "香尽一拍", font=FONT(42), fill=INK_DEEP, anchor="mm")
-    cd.text((152 * S, 130 * S), "飞完留下墨线 · 烧尽前拍死蚊子", font=FONT(13), fill=MIST, anchor="mm")
+    cd.text((152 * S, 70 * S), "是蚊子", font=FONT(40), fill=INK_DEEP, anchor="mm")
+    cd.text((152 * S, 112 * S), "就拍死它", font=FONT(40), fill=INK_DEEP, anchor="mm")
+    cd.text((152 * S, 148 * S), "飞完留下墨线 · 香尽前拍死蚊子", font=FONT(13), fill=MIST, anchor="mm")
     demo = [P(92, 302), P(134, 266), P(176, 292), P(212, 246)]
     draw_trail(cd, demo, 3, 0.9)
     paste_rgba(cover, front, 52 * S, 398 * S)

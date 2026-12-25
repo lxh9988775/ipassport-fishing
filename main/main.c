@@ -1,10 +1,10 @@
 /*
- * main/main.c —— AI Passport「香尽一拍」独立固件
+ * main/main.c —— AI Passport「是蚊子就拍死它」独立固件
  *
- * 职责：只做"硬件按正确顺序启动"，然后直接进入香尽一拍应用。
+ * 职责：只做"硬件按正确顺序启动"，然后直接进入是蚊子就拍死它应用。
  * 顺序很重要：i2c → display → lvgl → backlight → nvs → audio → battery → button → mosquito。
  *
- * 注：本分支（mosquito-game）开机即香尽一拍，无应用选择页。
+ * 注：本分支（mosquito-game）开机即是蚊子就拍死它，无应用选择页。
  */
 #include "bsp_i2c.h"
 #include "bsp_display.h"
@@ -25,7 +25,7 @@ static const char *TAG = "app_mosquito";
 void mosquito_on_key(bsp_btn_t btn, bsp_btn_ev_t ev, void *user);
 
 void app_main(void) {
-    ESP_LOGI(TAG, "FoloToy AI Passport —— 香尽一拍");
+    ESP_LOGI(TAG, "FoloToy AI Passport —— 是蚊子就拍死它");
 
     /* I2C 必须先初始化（ES8311 音频 + CW2017 电量共用总线，幂等）*/
     bsp_i2c_init();
@@ -47,12 +47,12 @@ void app_main(void) {
     if (bsp_audio_init() != ESP_OK)  ESP_LOGW(TAG, "音频初始化失败");
     if (bsp_battery_init() != ESP_OK) ESP_LOGW(TAG, "电量计初始化失败");
 
-    /* 按键直接交给香尽一拍应用 */
+    /* 按键直接交给是蚊子就拍死它应用 */
     if (bsp_button_init(mosquito_on_key, NULL) != ESP_OK) {
         ESP_LOGE(TAG, "按键初始化失败");
         return;
     }
 
-    /* 直接进入香尽一拍（mosquito_app_start 内部自建任务）*/
+    /* 直接进入是蚊子就拍死它（mosquito_app_start 内部自建任务）*/
     mosquito_app_start();
 }
