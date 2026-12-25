@@ -1,10 +1,10 @@
 /*
- * main/main.c —— AI Passport「鬼厨擂台」独立固件
+ * main/main.c —— AI Passport「灯下拍蚊」独立固件
  *
- * 职责：只做"硬件按正确顺序启动"，然后直接进入鬼厨擂台应用。
- * 顺序很重要：i2c → display → lvgl → backlight → nvs → audio → battery → button → guichu。
+ * 职责：只做"硬件按正确顺序启动"，然后直接进入灯下拍蚊应用。
+ * 顺序很重要：i2c → display → lvgl → backlight → nvs → audio → battery → button → mosquito。
  *
- * 注：本分支（guichu-game）开机即鬼厨擂台，无应用选择页。
+ * 注：本分支（mosquito-game）开机即灯下拍蚊，无应用选择页。
  */
 #include "bsp_i2c.h"
 #include "bsp_display.h"
@@ -17,15 +17,15 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
-#include "guichu.h"          /* guichu_app_start() / guichu_on_key() 声明 */
+#include "mosquito.h"        /* mosquito_app_start() / mosquito_on_key() 声明 */
 
-static const char *TAG = "app_guichu";
+static const char *TAG = "app_mosquito";
 
-/* 按键回调（定义于 guichu.c），仅入队，由鬼厨任务消费 */
-void guichu_on_key(bsp_btn_t btn, bsp_btn_ev_t ev, void *user);
+/* 按键回调（定义于 mosquito.c），仅入队，由游戏任务消费 */
+void mosquito_on_key(bsp_btn_t btn, bsp_btn_ev_t ev, void *user);
 
 void app_main(void) {
-    ESP_LOGI(TAG, "FoloToy AI Passport —— 鬼厨擂台");
+    ESP_LOGI(TAG, "FoloToy AI Passport —— 灯下拍蚊");
 
     /* I2C 必须先初始化（ES8311 音频 + CW2017 电量共用总线，幂等）*/
     bsp_i2c_init();
@@ -37,22 +37,22 @@ void app_main(void) {
     }
     bsp_display_backlight(80);
 
-    /* NVS（宠物存档持久化）*/
+    /* NVS（最高连击与已收录蚊子持久化）*/
     esp_err_t nvs_err = nvs_flash_init();
     if (nvs_err != ESP_OK) {
         ESP_LOGW(TAG, "NVS 初始化返回 %s（首次启动常见，可忽略）", esp_err_to_name(nvs_err));
     }
 
-    /* 音频 / 电量：单项失败不阻塞，UI 上电量会显示 --% */
+    /* 音频 / 电量：单项失败不阻塞 */
     if (bsp_audio_init() != ESP_OK)  ESP_LOGW(TAG, "音频初始化失败");
     if (bsp_battery_init() != ESP_OK) ESP_LOGW(TAG, "电量计初始化失败");
 
-    /* 按键直接交给鬼厨应用 */
-    if (bsp_button_init(guichu_on_key, NULL) != ESP_OK) {
+    /* 按键直接交给灯下拍蚊应用 */
+    if (bsp_button_init(mosquito_on_key, NULL) != ESP_OK) {
         ESP_LOGE(TAG, "按键初始化失败");
         return;
     }
 
-    /* 直接进入鬼厨擂台（guichu_app_start 内部自建任务）*/
-    guichu_app_start();
+    /* 直接进入灯下拍蚊（mosquito_app_start 内部自建任务）*/
+    mosquito_app_start();
 }
