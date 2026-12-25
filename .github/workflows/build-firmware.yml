@@ -42,7 +42,7 @@ jobs:
             -e IDF_CCACHE_ENABLE=1
           command: |
             set -o pipefail
-            ./tools/validate.sh --firmware 2>&1 | tee /tmp/build.log
+            ./tools/validate.sh --firmware 2>&1 | tee ./build-last.log
 
       - name: Publish build log to ci-logs branch
         if: always()
@@ -50,7 +50,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -u
-          if [ -f /tmp/build.log ]; then cp /tmp/build.log /tmp/ci-log.txt; else echo "(no build log captured)" > /tmp/ci-log.txt; fi
+          if [ -f "${GITHUB_WORKSPACE}/build-last.log" ]; then cp "${GITHUB_WORKSPACE}/build-last.log" /tmp/ci-log.txt; else echo "(no build log captured)" > /tmp/ci-log.txt; fi
           tail -c 150000 /tmp/ci-log.txt > /tmp/ci-log-trim.txt
           rm -rf /tmp/logrepo && mkdir -p /tmp/logrepo && cd /tmp/logrepo
           git init -q .
