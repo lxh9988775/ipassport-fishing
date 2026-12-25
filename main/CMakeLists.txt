@@ -13,13 +13,13 @@ target_sources(${COMPONENT_LIB} PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/../assets/fonts/fishing_cjk_12.c"
 )
 
-# 灯下拍蚊贴图资产（由 tools/gen_mosquito_assets.py 自动生成，勿手工编辑）：
+# 香尽一拍贴图资产（由 tools/gen_mosquito_assets.py 自动生成，勿手工编辑）：
 # 宣纸底/封面 RGB565 不透明；小蚊子/墨滴/红疙瘩/盘香燃烧帧/箭头 RGB565A8 最小包围盒。
 target_sources(${COMPONENT_LIB} PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/../assets/mosquito_assets.c"
 )
 
-# 灯下拍蚊音频：16k16bit mono const 存 flash（由 tools/gen_mosquito_audio.py 自动生成）。
+# 香尽一拍音频：16k16bit mono const 存 flash（由 tools/gen_mosquito_audio.py 自动生成）。
 target_sources(${COMPONENT_LIB} PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/../assets/mosquito_audio.c"
 )

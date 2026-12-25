@@ -1,4 +1,4 @@
-// mosquito.h - 灯下拍蚊 应用入口
+// mosquito.h - 香尽一拍 应用入口
 #pragma once
 #include "bsp_button.h"
 

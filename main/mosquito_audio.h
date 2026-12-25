@@ -1,4 +1,4 @@
-// mosquito_audio.h - 灯下拍蚊 音频播放（蚊叫循环 / 拍蚊 / 被叮 / 轮到你）
+// mosquito_audio.h - 香尽一拍 音频播放（蚊叫循环 / 拍蚊 / 被叮 / 轮到你）
 #pragma once
 #include <stdbool.h>
 

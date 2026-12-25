@@ -1,5 +1,5 @@
 /*
- * mosquito_audio.c - 灯下拍蚊 音频播放
+ * mosquito_audio.c - 香尽一拍 音频播放
  * ESP32-C3 无 PSRAM：音轨 const 存 flash，按块 bsp_audio_write，绝不整段进 RAM。
  * 单任务 + 命令队列：优先处理一次性音效，空闲时续播蚊叫下一块。
  *   飞行演示时 buzz=true 循环嗡嗡；蚊子停住进入作答时 buzz=false 立即静音。
