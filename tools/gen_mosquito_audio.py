@@ -53,7 +53,7 @@ def c_bytes(arr):
 def main():
     parts = [
         "/* 本文件由 tools/gen_mosquito_audio.py 自动生成，请勿手改。",
-        " * 源素材：build/mosquito_ui/audio/*.wav，16kHz 16bit mono const 存 flash。",
+        " * 源素材：build/mosquito_ui/audio 目录 WAV，16kHz 16bit mono const 存 flash。",
         " */",
         '#include "mosquito_audio_data.h"',
         "",
@@ -75,7 +75,7 @@ def main():
         n = len(arr) * 2
         total += n
         parts.append("/* ---- %s (%s) %.2fs ---- */" % (name, fn, len(arr) / HZ))
-        parts.append("static const uint8_t %s_data[%d] = {" % (name, n))
+        parts.append("const uint8_t %s_data[%d] = {" % (name, n))
         parts.append(c_bytes(arr))
         parts.append("};")
         parts.append("")

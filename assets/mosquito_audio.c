@@ -1,10 +1,10 @@
 /* 本文件由 tools/gen_mosquito_audio.py 自动生成，请勿手改。
- * 源素材：build/mosquito_ui/audio/*.wav，16kHz 16bit mono const 存 flash。
+ * 源素材：build/mosquito_ui/audio 目录 WAV，16kHz 16bit mono const 存 flash。
  */
 #include "mosquito_audio_data.h"
 
 /* ---- mq_sfx_slap (sfx_slap.wav) 0.42s ---- */
-static const uint8_t mq_sfx_slap_data[13440] = {
+const uint8_t mq_sfx_slap_data[13440] = {
     32,2,219,7,191,7,183,27,103,30,69,10,64,24,92,8,
     237,40,186,0,235,222,198,203,63,38,147,54,214,236,47,38,
     73,40,9,64,162,31,144,63,94,197,178,67,132,244,115,27,
@@ -848,7 +848,7 @@ static const uint8_t mq_sfx_slap_data[13440] = {
 };
 
 /* ---- mq_sfx_bite (sfx_bite.wav) 0.36s ---- */
-static const uint8_t mq_sfx_bite_data[11520] = {
+const uint8_t mq_sfx_bite_data[11520] = {
     225,2,180,6,50,10,30,13,70,15,167,16,27,17,191,16,
     179,15,5,14,255,11,202,9,152,7,145,5,219,3,123,2,
     113,1,182,0,36,0,157,255,245,254,17,254,199,252,22,251,
@@ -1572,7 +1572,7 @@ static const uint8_t mq_sfx_bite_data[11520] = {
 };
 
 /* ---- mq_sfx_turn (sfx_turn.wav) 0.34s ---- */
-static const uint8_t mq_sfx_turn_data[10880] = {
+const uint8_t mq_sfx_turn_data[10880] = {
     0,0,37,0,133,0,22,1,201,1,135,2,56,3,198,3,
     30,4,39,4,222,3,59,3,59,2,241,0,101,255,176,253,
     238,251,60,250,184,248,129,247,180,246,89,246,149,246,90,247,
@@ -2256,7 +2256,7 @@ static const uint8_t mq_sfx_turn_data[10880] = {
 };
 
 /* ---- mq_sfx_buzz (sfx_buzz.wav) 1.60s ---- */
-static const uint8_t mq_sfx_buzz_data[51200] = {
+const uint8_t mq_sfx_buzz_data[51200] = {
     0,0,2,0,6,0,9,0,12,0,13,0,15,0,16,0,
     17,0,18,0,19,0,18,0,14,0,9,0,4,0,0,0,
     252,255,248,255,245,255,238,255,227,255,212,255,190,255,165,255,
