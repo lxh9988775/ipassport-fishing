@@ -1,4 +1,4 @@
-// mosquito.h - 是蚊子就拍死它 应用入口
+// mosquito.h - 别让蚊子活到第100关 应用入口
 #pragma once
 #include "bsp_button.h"
 

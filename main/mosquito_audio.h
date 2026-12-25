@@ -1,4 +1,4 @@
-// mosquito_audio.h - 是蚊子就拍死它 音频播放（蚊叫循环 / 拍蚊 / 被叮 / 轮到你）
+// mosquito_audio.h - 别让蚊子活到第100关 音频播放（蚊叫循环 / 拍蚊 / 被叮 / 轮到你）
 #pragma once
 #include <stdbool.h>
 

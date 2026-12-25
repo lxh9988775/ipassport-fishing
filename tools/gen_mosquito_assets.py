@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-gen_mosquito_assets.py - 烘焙「是蚊子就拍死它」240x320 板子美术资产并输出 LVGL v9 C 数组。
+gen_mosquito_assets.py - 烘焙「别让蚊子活到第100关」240x320 板子美术资产并输出 LVGL v9 C 数组。
 
 与 build/mosquito_ui/灯下拍蚊_水墨试玩版V3.html 同源坐标：
   试玩版 360x480 → 板子 240x320，缩放系数 S = 2/3。
@@ -21,6 +21,7 @@ ART = os.path.join(ROOT, "build", "mosquito_art")
 OUT_C = os.path.join(ROOT, "assets", "mosquito_assets.c")
 OUT_H = os.path.join(ROOT, "assets", "mosquito_assets.h")
 KAI = r"C:/Windows/Fonts/simkai.ttf"
+BRUSH = r"C:/Windows/Fonts/STXINGKA.TTF"  # 华文行楷，封面主标题毛笔字体
 
 S = 2.0 / 3.0
 W, H = 240, 320
@@ -33,6 +34,7 @@ INK_DEEP = (27, 23, 19)
 RED = (197, 68, 47)
 MIST = (122, 110, 92)
 FONT = lambda px: ImageFont.truetype(KAI, max(8, int(round(px))))
+BRUSH_FONT = lambda px: ImageFont.truetype(BRUSH, max(8, int(round(px))))
 
 
 def P(x, y):
@@ -327,9 +329,18 @@ def build_images():
     draw_seal(cd, 312 * S, 178 * S, 22, 1.0)
     cover.alpha_composite(coil_frames[0], (int(290 * S - 44), int(300 * S - 44)))
     cd = ImageDraw.Draw(cover)
-    cd.text((152 * S, 70 * S), "是蚊子", font=FONT(40), fill=INK_DEEP, anchor="mm")
-    cd.text((152 * S, 112 * S), "就拍死它", font=FONT(40), fill=INK_DEEP, anchor="mm")
-    cd.text((152 * S, 148 * S), "飞完留下墨线 · 香尽前拍死蚊子", font=FONT(13), fill=MIST, anchor="mm")
+    # 毛笔主标题：华文行楷，两行排布，「100」朱红点题
+    cx = 152 * S
+    cd.text((cx, 43), "别让蚊子", font=BRUSH_FONT(42), fill=INK_DEEP, anchor="mm")
+    segs = [("活到第", BRUSH_FONT(32), INK_DEEP),
+            ("100", BRUSH_FONT(36), RED),
+            ("关", BRUSH_FONT(32), INK_DEEP)]
+    total = sum(f.getlength(t) for t, f, _ in segs)
+    x = cx - total / 2
+    for txt, f, col in segs:
+        cd.text((x, 84), txt, font=f, fill=col, anchor="lm")
+        x += f.getlength(txt)
+    cd.text((cx, 120), "飞完留下墨线 · 香尽前拍死蚊子", font=FONT(12), fill=MIST, anchor="mm")
     demo = [P(92, 302), P(134, 266), P(176, 292), P(212, 246)]
     draw_trail(cd, demo, 3, 0.9)
     paste_rgba(cover, front, 52 * S, 398 * S)
