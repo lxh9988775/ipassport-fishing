@@ -329,18 +329,54 @@ static void pick_dishes(void) {
     for (int i = 0; i < 3; i++) G.dishes[i] = pool[i];
 }
 
-static int choose_intent(void) {
-    int ratio10 = G.aFull * 10 / G.aMax;
-    int pool[4], n = 4;
-    if (ratio10 > 6)      { pool[0]=2; pool[1]=2; pool[2]=1; pool[3]=0; }
-    else if (ratio10 < 3) { pool[0]=0; pool[1]=0; pool[2]=1; pool[3]=2; }
-    else                  { pool[0]=1; pool[1]=1; pool[2]=0; pool[3]=2; }
-    /* 每升 1 星，把一个"护肚"(2) 换成"甩锅"(1) */
-    for (int s = 0; s < G.star; s++) {
-        for (int i = 0; i < n; i++) if (pool[i] == 2) { pool[i] = 1; break; }
+/* V20 对手 AI：读手牌 + 一步前瞻（对齐 tools/guichu_sim_v20.py ai_score）。
+   对 猛吃(0)/甩锅(1)/护肚(2) 三种意图，预估玩家本回合的最优应对，
+   打分选最高：能斩杀玩家打最高分，自己会撑爆打最低分，否则比双方饱腹比例。 */
+static int ai_score(int it) {
+    int aSelf, inc_pct, back;
+    if (it == 0)      { aSelf = 11 + 4 + G.star * 2; inc_pct = 120; back = 0; }
+    else if (it == 2) { aSelf = 0;                    inc_pct = 80;  back = 0; }
+    else              { aSelf = 11;                   inc_pct = 100; back = 11 * foe_kiss_pct() / 100; }
+
+    int has_dump = 0, has_kiss = 0, has_clean = 0;
+    for (int i = 0; i < G.handN; i++) {
+        if (G.hand[i] == 1) has_dump = 1;
+        else if (G.hand[i] == 2) has_kiss = 1;
+        else if (G.hand[i] == 3) has_clean = 1;
     }
-    /* V16 对手记仇：只对常规4位，habit 攒够≥2条时按多数习惯替换 1 个槽。
-       进攻(0)→护肚(2)，防守(1)→猛吃(0)，看牌(2)→甩锅(1)。女神不生效。 */
+    int dump = (it == 1 && has_dump);
+    if (dump) back = back / 2;
+
+    int p_self, transfer;
+    if (dump) { p_self = 1; transfer = 0; }
+    else if (has_clean && G.pFull * 100 / G.pMax >= 65) { p_self = -6; transfer = 0; }
+    else if (has_kiss) { p_self = -2; transfer = 22; }
+    else { p_self = 1; transfer = 3; }
+
+    int incom = transfer * inc_pct / 100;
+    int aF = G.aFull + aSelf - DIGEST + incom;
+    if (aF < 0) aF = 0;
+    if (aF > G.aMax) aF = G.aMax;
+    int pF = G.pFull + p_self + (it == 1 ? back : 0);
+    if (pF < 0) pF = 0;
+    if (pF > G.pMax) pF = G.pMax;
+
+    if (pF >= G.pMax) return 100000;
+    if (aF >= G.aMax) return -100000;
+    return (pF * 100 / G.pMax) * 10 - (aF * 100 / G.aMax) * 10;
+}
+
+static int ai_pick_intent(void) {
+    int best_it = 0, best_sc = 0;
+    for (int it = 0; it < 3; it++) {
+        int sc = ai_score(it);
+        if (it == 0 || sc > best_sc) { best_sc = sc; best_it = it; }
+    }
+    return best_it;
+}
+
+static int choose_intent(void) {
+    /* V16 记仇文案数据：仍按最近 3 回合习惯给提示（女神不显示） */
     G.read_hint = 0; G.habit_maj = -1;
     int have = G.habit_i < 3 ? G.habit_i : 3;
     if (G.foe != FOE_BOSS && have >= 2) {
@@ -349,13 +385,9 @@ static int choose_intent(void) {
         int maj = 0;
         for (int i = 1; i < 4; i++) if (cnt[i] > cnt[maj]) maj = i;
         G.habit_maj = maj;
-        int target = (maj == 0) ? 2 : (maj == 1) ? 0 : (maj == 2) ? 1 : -1;
-        if (target >= 0) {
-            for (int i = 0; i < n; i++) if (pool[i] != target) { pool[i] = target; break; }
-            G.read_hint = 1;
-        }
+        if (maj < 3) G.read_hint = 1;
     }
-    int it = pool[rnd(n)];
+    int it = ai_pick_intent();
     /* V16 苦胆：强制猛吃；青柠：抽到甩锅改护肚。两个标志此处无条件清零防残留。 */
     if (G.force_guzzle_next) it = 0;
     else if (G.seal_next && it == 1) it = 2;
