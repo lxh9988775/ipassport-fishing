@@ -530,7 +530,7 @@ static void input_dir(int d, uint32_t now) {
         return;
     }
     combo++;
-    if (combo > g_best) { g_best = (uint16_t)combo; save_best(); }
+    if (combo > g_best) { g_best = (uint16_t)combo; save_stats(); }
     cursor++;
     if (cursor >= ROUNDS) {
         /* 只有最后一下才把蚊子打爆 */
