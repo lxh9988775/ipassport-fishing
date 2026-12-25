@@ -55,17 +55,17 @@
 
 static const int BUMPS_X[3] = { 67, 120, 173 };
 
-static const lv_image_dsc_t MOSQ_DSC[4] = {
-    mq_mosq_0_dsc, mq_mosq_1_dsc, mq_mosq_2_dsc, mq_mosq_3_dsc
+static const lv_image_dsc_t *const MOSQ_DSC[4] = {
+    &mq_mosq_0_dsc, &mq_mosq_1_dsc, &mq_mosq_2_dsc, &mq_mosq_3_dsc
 };
-static const lv_image_dsc_t *COIL_DSC[16] = {
-    mq_coil_00_dsc, mq_coil_01_dsc, mq_coil_02_dsc, mq_coil_03_dsc,
-    mq_coil_04_dsc, mq_coil_05_dsc, mq_coil_06_dsc, mq_coil_07_dsc,
-    mq_coil_08_dsc, mq_coil_09_dsc, mq_coil_10_dsc, mq_coil_11_dsc,
-    mq_coil_12_dsc, mq_coil_13_dsc, mq_coil_14_dsc, mq_coil_15_dsc
+static const lv_image_dsc_t *const COIL_DSC[16] = {
+    &mq_coil_00_dsc, &mq_coil_01_dsc, &mq_coil_02_dsc, &mq_coil_03_dsc,
+    &mq_coil_04_dsc, &mq_coil_05_dsc, &mq_coil_06_dsc, &mq_coil_07_dsc,
+    &mq_coil_08_dsc, &mq_coil_09_dsc, &mq_coil_10_dsc, &mq_coil_11_dsc,
+    &mq_coil_12_dsc, &mq_coil_13_dsc, &mq_coil_14_dsc, &mq_coil_15_dsc
 };
-static const lv_image_dsc_t *BURST_DSC[3] = {
-    mq_burst_0_dsc, mq_burst_1_dsc, mq_burst_2_dsc
+static const lv_image_dsc_t *const BURST_DSC[3] = {
+    &mq_burst_0_dsc, &mq_burst_1_dsc, &mq_burst_2_dsc
 };
 
 /* 1x1 全透明图：隐藏小精灵的可靠路径（铁律 3/10） */
@@ -309,7 +309,7 @@ static void build_ui(void) {
         g_arrow[i] = make_img(&tiny_dsc, 0, 0);
     }
     g_burst = make_img(&tiny_dsc, 0, 0);
-    g_mosq = make_img(&MOSQ_DSC[0], 0, 0);
+    g_mosq = make_img(MOSQ_DSC[0], 0, 0);
     g_front = make_img(&tiny_dsc, 0, 0);
     for (int i = 0; i < 3; i++) g_bump[i] = make_img(&tiny_dsc, 0, 0);
     g_coil = make_img(&mq_coil_00_dsc, COIL_PX, COIL_PY);
@@ -609,7 +609,7 @@ static void step(uint32_t now) {
                            path[i + 1].x, path[i + 1].y);
             } else hide_img(g_arrow[i]);
         }
-        img_center(g_mosq, &MOSQ_DSC[mosq_idx], path[idx].x, path[idx].y);
+        img_center(g_mosq, MOSQ_DSC[mosq_idx], path[idx].x, path[idx].y);
     } else if (state == ST_INPUT || state == ST_MISSWAIT || state == ST_CLEAR) {
         update_trail_geometry(ROUNDS, cursor + 1);
         int q;
@@ -643,7 +643,7 @@ static void step(uint32_t now) {
             } else hide_img(g_arrow[i]);
         }
         if (state == ST_INPUT) {
-            img_center(g_mosq, &MOSQ_DSC[mosq_idx], path[ROUNDS].x, path[ROUNDS].y);
+            img_center(g_mosq, MOSQ_DSC[mosq_idx], path[ROUNDS].x, path[ROUNDS].y);
         } else hide_img(g_mosq);
     } else if (state == ST_BITE) {
         int age = (int)(now - t_phase);
@@ -652,7 +652,7 @@ static void step(uint32_t now) {
         float e = k * k * (3 - 2 * k);
         int sx = path[ROUNDS].x, sy = path[ROUNDS].y;
         int tx = BUMPS_X[bite_target], ty = ARM_Y - 2;
-        img_center(g_mosq, &MOSQ_DSC[mosq_idx],
+        img_center(g_mosq, MOSQ_DSC[mosq_idx],
                    (int)(sx + (tx - sx) * e), (int)(sy + (ty - sy) * e));
         for (int i = 0; i < ROUNDS; i++) hide_img(g_arrow[i]);
         set_trail_opa(0);
