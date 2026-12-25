@@ -46,11 +46,11 @@
 #define ARM_Y ((int)(372 * S))          /* 248 */
 #define ROUNDS 5
 #define MAX_BUMP 3
-#define COIL_X 197
+#define COIL_X 193
 #define COIL_Y 224
-#define COIL_BOX 76
-#define COIL_PX (COIL_X - COIL_BOX / 2) /* 159 */
-#define COIL_PY (COIL_Y - COIL_BOX / 2) /* 186 */
+#define COIL_BOX 88
+#define COIL_PX (COIL_X - COIL_BOX / 2) /* 149 */
+#define COIL_PY (COIL_Y - COIL_BOX / 2) /* 180 */
 #define KEY_DEBOUNCE_MS 130
 
 static const int BUMPS_X[3] = { 67, 120, 173 };
@@ -185,7 +185,7 @@ static lv_obj_t *g_trail[5];
 static lv_point_precise_t s_pts[5][6];
 static lv_obj_t *g_dot[5], *g_arrow[5];
 static lv_obj_t *g_mosq, *g_front, *g_burst, *g_bump[3], *g_coil;
-static lv_obj_t *g_hud, *g_bar, *g_timebar;
+static lv_obj_t *g_hud, *g_bar;
 static lv_obj_t *g_lbl_lv, *g_lbl_badge, *g_lbl_combo, *g_hud_dot[3];
 static lv_obj_t *g_lbl_msg, *g_lbl_sub;
 static lv_obj_t *g_lbl_cover_menu[3], *g_lbl_cover_best;
@@ -331,21 +331,14 @@ static void build_ui(void) {
         g_hud_dot[i] = d;
     }
 
-    /* 底部信息栏 */
+    /* 底部信息栏：两行文字，盘香即倒计时本体，不再显示数字秒与时间条 */
     make_panel(&g_bar, 0, BAR_Y, SCR_W, BAR_H);
     g_lbl_msg = make_label(g_bar, 4, 9, &fishing_cjk_16, C_INK);
     lv_obj_set_width(g_lbl_msg, SCR_W - 8);
     lv_obj_set_style_text_align(g_lbl_msg, LV_TEXT_ALIGN_CENTER, 0);
-    g_lbl_sub = make_label(g_bar, 4, 30, &fishing_cjk_12, C_MIST);
+    g_lbl_sub = make_label(g_bar, 4, 31, &fishing_cjk_12, C_MIST);
     lv_obj_set_width(g_lbl_sub, SCR_W - 8);
     lv_obj_set_style_text_align(g_lbl_sub, LV_TEXT_ALIGN_CENTER, 0);
-    g_timebar = lv_obj_create(g_bar);
-    lv_obj_set_size(g_timebar, 188, 3);
-    lv_obj_set_pos(g_timebar, 26, 43);
-    lv_obj_set_style_pad_all(g_timebar, 0, 0);
-    lv_obj_set_style_border_width(g_timebar, 0, 0);
-    lv_obj_set_style_radius(g_timebar, 0, 0);
-    lv_obj_set_style_bg_color(g_timebar, C_INK, 0);
 
     /* 封面（全屏 RGB565）+ 封面菜单（后建，在封面之上） */
     g_cover = make_img(&mq_cover_dsc, 0, 0);
@@ -530,6 +523,10 @@ static void step(uint32_t now) {
         return;
     }
 
+    /* 游戏/结束态清空封面菜单标签，防止与底部信息栏叠字（切空文本，不依赖 HIDDEN 恢复） */
+    set_text_cached(g_lbl_cover_best, "", &s_last_best);
+    for (int i = 0; i < 3; i++) set_text_cached(g_lbl_cover_menu[i], "", &s_last_menu[i]);
+
     if (state == ST_SHOW) {
         int total = step_ms() * ROUNDS;
         int since = (int)(now - t_start);
@@ -705,17 +702,18 @@ static void step(uint32_t now) {
         }
     }
 
-    const char *msg = "按 OK 开始";
-    const char *sub = "↑ 上    ↓ 下    香尽前按完 5 下";
-    int left_x10 = answer_sec_x10();
+    const char *msg = "盘香烧完前拍死蚊子";
+    const char *sub = "↑ 上    ↓ 下    盘香是倒计时";
+    int urgent = 0;
     if (state == ST_SHOW) {
         msg = is_hint() ? "看它怎么飞 · 记住箭头" :
               (is_hard() ? "看它怎么飞 · 墨线会时隐时现" : "看它怎么飞 · 记住墨线");
-        sub = "飞完点香 · 香尽前要打爆蚊子";
+        sub = "飞完点香 · 盘香烧完前打爆蚊子";
     } else if (state == ST_INPUT) {
-        left_x10 -= (int)((now - t_answer) / 100);
+        int left_x10 = answer_sec_x10() - (int)((now - t_answer) / 100);
         if (left_x10 < 0) left_x10 = 0;
-        msg = fmt("香还剩 %d.%d 秒 · 按 ↑ / ↓", left_x10 / 10, left_x10 % 10);
+        urgent = left_x10 < 25;
+        msg = urgent ? "盘香快烧完了 · 按 ↑ / ↓" : "盘香烧完前按 ↑ / ↓";
     } else if (state == ST_BITE || state == ST_MISSWAIT) {
         msg = "没拍中 · 叮了一个小红疙瘩";
     } else if (state == ST_CLEAR) {
@@ -724,18 +722,8 @@ static void step(uint32_t now) {
     set_text_cached(g_lbl_msg, msg, &s_last_msg);
     set_text_cached(g_lbl_sub, sub, &s_last_sub);
     set_label_color_cached(g_lbl_msg,
-                           ((state == ST_BITE || state == ST_MISSWAIT) ||
-                            (state == ST_INPUT && left_x10 < 20)) ? C_RED : C_INK,
+                           ((state == ST_BITE || state == ST_MISSWAIT) || urgent) ? C_RED : C_INK,
                            &msg_col);
-    /* 时间条：只改宽度，量化到 2px 防频繁 invalidate */
-    int bw = state == ST_INPUT ? (int)(188 * left_x10 / answer_sec_x10()) : 188;
-    static int last_bw = -1;
-    bw &= ~1;
-    if (bw < 2) bw = 2;
-    if (bw != last_bw) {
-        last_bw = bw;
-        lv_obj_set_width(g_timebar, bw);
-    }
 }
 
 /* ===================== 按键分发 ===================== */

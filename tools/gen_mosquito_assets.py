@@ -88,9 +88,9 @@ def make_paper():
             a = int(col[3] * (1 - (k - 1) / 10) * 0.22)
             od.ellipse((cx - rr, cy - rr, cx + rr, cy + rr), fill=(col[0], col[1], col[2], a))
     rng = random.Random(20261225)
-    for _ in range(6000):
+    for _ in range(1800):
         x, y = rng.random() * W, rng.random() * H
-        a = int((0.025 + rng.random() * 0.04) * 255)
+        a = int((0.015 + rng.random() * 0.025) * 255)
         col = (110, 88, 52, a) if rng.random() > 0.45 else (255, 252, 242, int(a * 1.5))
         od.rectangle((x, y, x + 1 + rng.random() * 1.1, y + 1), fill=col)
     for _ in range(120):
@@ -170,8 +170,8 @@ def draw_bump_layer(alpha_mul=1.0):
 
 
 def draw_coil(cx, cy, R, turns, prog, urgent=False):
-    """盘香燃烧帧，包围盒 76x76，中心 (38,38)，prog=0 未烧 / 1 烧尽"""
-    sz = 76
+    """盘香燃烧帧，包围盒 88x88，中心 (44,44)，prog=0 未烧 / 1 烧尽"""
+    sz = 88
     im = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     ox, oy = sz / 2 - cx, sz / 2 - cy
@@ -189,27 +189,27 @@ def draw_coil(cx, cy, R, turns, prog, urgent=False):
         # 香灰淡虚线
         for i in range(burn, N, 5):
             j = min(N, i + 2)
-            d.line([pts[i], pts[j]], fill=(90, 80, 70, 51), width=1)
+            d.line([pts[i], pts[j]], fill=(90, 80, 70, 72), width=1)
     if burn > 0:
         sub = pts[:burn + 1]
-        d.line(sub, fill=(48, 42, 36, 184), width=2, joint="curve")
-        d.line([(x + 0.6, y + 0.5) for x, y in sub], fill=(48, 42, 36, 51), width=1)
+        d.line(sub, fill=(48, 42, 36, 224), width=3, joint="curve")
+        d.line([(x + 0.8, y + 0.6) for x, y in sub], fill=(48, 42, 36, 70), width=1)
     if prog < 0.999:
         e = pts[max(0, min(N, burn))]
-        hr = (11 if urgent else 8) * S
+        hr = (15 if urgent else 11) * S
         for k in range(6, 0, -1):
             r = hr * k / 6
             d.ellipse((e[0] - r, e[1] - r, e[0] + r, e[1] + r),
-                      fill=(RED[0], RED[1], RED[2], int(255 * 0.48 * (1 - (k - 1) / 6) * 0.28)))
-        er = (3.0 if urgent else 2.4) * S
+                      fill=(RED[0], RED[1], RED[2], int(255 * 0.62 * (1 - (k - 1) / 6) * 0.28)))
+        er = (4.0 if urgent else 3.2) * S
         d.ellipse((e[0] - er, e[1] - er, e[0] + er, e[1] + er), fill=(RED[0], RED[1], RED[2], 255))
         sw = math.sin(prog * 14) * 5 * S
-        cubic(d, (e[0], e[1] - 3 * S), (e[0] + 6 * S + sw, e[1] - 16 * S),
-              (e[0] - 8 * S + sw, e[1] - 28 * S), (e[0] + 3 * S + sw * 1.4, e[1] - 48 * S),
-              (90, 80, 70, 82 if urgent else 61), 1)
-        cubic(d, (e[0] + 2 * S, e[1] - 3 * S), (e[0] - 4 * S - sw, e[1] - 14 * S),
-              (e[0] + 9 * S - sw, e[1] - 26 * S), (e[0] - 2 * S - sw, e[1] - 38 * S),
-              (90, 80, 70, 31), 1)
+        cubic(d, (e[0], e[1] - 3 * S), (e[0] + 6 * S + sw, e[1] - 13 * S),
+              (e[0] - 8 * S + sw, e[1] - 22 * S), (e[0] + 3 * S + sw * 1.4, e[1] - 34 * S),
+              (90, 80, 70, 92 if urgent else 68), 1)
+        cubic(d, (e[0] + 2 * S, e[1] - 3 * S), (e[0] - 4 * S - sw, e[1] - 12 * S),
+              (e[0] + 9 * S - sw, e[1] - 20 * S), (e[0] - 2 * S - sw, e[1] - 30 * S),
+              (90, 80, 70, 38), 1)
     return im
 
 
@@ -308,24 +308,24 @@ def build_images():
     dot = draw_dot_layer()
     coil_frames = []
     for k in range(16):
-        coil_frames.append(draw_coil(296 * S, 336 * S, 34 * S, 3.0, k / 15.0, urgent=(k >= 12)))
+        coil_frames.append(draw_coil(290 * S, 336 * S, 40 * S, 3.0, k / 15.0, urgent=(k >= 12)))
     arrow_up, arrow_down = draw_arrow(-1), draw_arrow(1)
     bursts = [make_burst(p) for p in (0.18, 0.50, 0.82)]
 
     # 1) 游戏底图：宣纸 + 淡装饰 + 手背 + 靶位（盘香与蚊子动态叠加）
     bg = paper.convert("RGBA")
     bd = ImageDraw.Draw(bg)
-    draw_verse(bd, 332 * S, 82 * S, "灭蚊行动", 19, 0.20)
-    draw_seal(bd, 332 * S, 178 * S, 22, 0.20)
+    draw_verse(bd, 312 * S, 82 * S, "灭蚊行动", 19, 0.16)
+    draw_seal(bd, 312 * S, 178 * S, 22, 0.16)
     draw_arm(bd)
     bg.convert("RGB").save(os.path.join(ART, "mq_bg.png"))
 
     # 2) 封面：完整水墨主视觉
     cover = paper.convert("RGBA")
     cd = ImageDraw.Draw(cover)
-    draw_verse(cd, 332 * S, 82 * S, "灭蚊行动", 19, 1.0)
-    draw_seal(cd, 332 * S, 178 * S, 22, 1.0)
-    cover.alpha_composite(coil_frames[0], (int(296 * S - 38), int(336 * S - 38)))
+    draw_verse(cd, 312 * S, 82 * S, "灭蚊行动", 19, 1.0)
+    draw_seal(cd, 312 * S, 178 * S, 22, 1.0)
+    cover.alpha_composite(coil_frames[0], (int(290 * S - 44), int(300 * S - 44)))
     cd = ImageDraw.Draw(cover)
     cd.text((152 * S, 92 * S), "灯下拍蚊", font=FONT(42), fill=INK_DEEP, anchor="mm")
     cd.text((152 * S, 130 * S), "飞完留下墨线 · 香尽前拍死蚊子", font=FONT(13), fill=MIST, anchor="mm")
@@ -339,8 +339,8 @@ def build_images():
     # 3) 结束页：宣纸 + 淡装饰 + 手背 + 三个红疙瘩
     over = paper.convert("RGBA")
     od = ImageDraw.Draw(over)
-    draw_verse(od, 332 * S, 82 * S, "灭蚊行动", 19, 0.45)
-    draw_seal(od, 332 * S, 178 * S, 22, 0.45)
+    draw_verse(od, 312 * S, 82 * S, "灭蚊行动", 19, 0.45)
+    draw_seal(od, 312 * S, 178 * S, 22, 0.45)
     draw_arm(od)
     for bx in BUMPS:
         paste_rgba(over, bump, bx, ARM_Y - 2)
@@ -375,14 +375,17 @@ def emit(parts, index, name, path, fmt):
     else:
         im = im.convert("RGBA")
     tw, th = im.size
-    data = []
+    rgb_data = []
+    alpha_data = []
     for r, g, b, *rest in im.getdata():
         a = rest[0] if rest else 255
         v = ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)
-        data.append(v & 0xFF)
-        data.append((v >> 8) & 0xFF)
+        rgb_data.append(v & 0xFF)
+        rgb_data.append((v >> 8) & 0xFF)
         if fmt == "rgb565a8":
-            data.append(a & 0xFF)
+            alpha_data.append(a & 0xFF)
+    # LVGL v9 RGB565A8 为两平面：前 w*h*2 字节 RGB565，后 w*h 字节 A8（非逐像素交错）
+    data = rgb_data + alpha_data
     cf = "LV_COLOR_FORMAT_RGB565" if fmt == "rgb565" else "LV_COLOR_FORMAT_RGB565A8"
     parts.append("/* ---- %s  %dx%d  %s ---- */" % (name, tw, th, fmt))
     parts.append("static const uint8_t %s_map[%d] = {" % (name, len(data)))

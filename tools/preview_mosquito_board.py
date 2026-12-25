@@ -27,7 +27,7 @@ W, H = 240, 320
 HUD_H, BAR_Y, BAR_H = 22, 272, 48
 ARM_Y = 248
 BUMPS_X = [67, 120, 173]
-COIL_PX, COIL_PY = 159, 186
+COIL_PX, COIL_PY = 149, 180
 S = 2.0 / 3.0
 
 
@@ -40,7 +40,7 @@ def paste(im, fn, cx, cy):
     im.alpha_composite(sp, (int(round(cx - sp.width / 2)), int(round(cy - sp.height / 2))))
 
 
-def hud_bar(im, level, badge, combo, bumps, msg, sub, left_x10, limit_x10, show_time=True, urgent=False):
+def hud_bar(im, level, badge, combo, bumps, msg, sub, urgent=False):
     d = ImageDraw.Draw(im)
     d.rectangle((0, 0, W, HUD_H), fill=(233, 221, 194))
     d.line((5, HUD_H, W - 5, HUD_H), fill=(36, 31, 26), width=1)
@@ -58,11 +58,7 @@ def hud_bar(im, level, badge, combo, bumps, msg, sub, left_x10, limit_x10, show_
     d.line((5, BAR_Y, W - 5, BAR_Y), fill=(36, 31, 26), width=1)
     d.text((W / 2, BAR_Y + 17), msg, font=F(15),
            fill=(197, 68, 47) if urgent else (36, 31, 26), anchor="mm")
-    d.text((W / 2, BAR_Y + 35), sub, font=F(11), fill=(122, 110, 92), anchor="mm")
-    if show_time:
-        d.rectangle((26, BAR_Y + 43, 214, BAR_Y + 46), fill=(36, 31, 26))
-        d.rectangle((26, BAR_Y + 43, 26 + int(188 * left_x10 / limit_x10), BAR_Y + 46),
-                    fill=(197, 68, 47) if left_x10 < 20 else (36, 31, 26))
+    d.text((W / 2, BAR_Y + 38), sub, font=F(11), fill=(122, 110, 92), anchor="mm")
 
 
 def draw_trail(im, pts, upto, alpha=1.0):
@@ -81,7 +77,13 @@ def draw_trail(im, pts, upto, alpha=1.0):
 
 
 def board_cover():
-    return Image.open(os.path.join(ART, "mq_cover.png")).convert("RGBA")
+    im = Image.open(os.path.join(ART, "mq_cover.png")).convert("RGBA")
+    d = ImageDraw.Draw(im)
+    d.text((W / 2, 257), "最高连击 0", font=F(12), fill=(122, 110, 92), anchor="mm")
+    for i, t in enumerate(["按 OK 开始", "换一只蚊子", "音效：开"]):
+        d.text((W / 2, 277 + i * 17), "> %s <" % t if i == 0 else t,
+               font=F(12), fill=(197, 68, 47) if i == 0 else (36, 31, 26), anchor="mm")
+    return im
 
 
 def board_show():
@@ -94,7 +96,7 @@ def board_show():
     paste(im, "mq_arrow_up.png", *pts[3])
     paste(im, "mq_arrow_down.png", *pts[4])
     paste(im, "mq_mosq_0.png", *pts[4])
-    hud_bar(im, 1, "有提示", 0, 0, "看它怎么飞 · 记住箭头", "飞完点香 · 香尽前要打爆蚊子", 240, 240, False)
+    hud_bar(im, 1, "有提示", 0, 0, "看它怎么飞 · 记住箭头", "飞完点香 · 盘香烧完前打爆蚊子")
     return im
 
 
@@ -106,7 +108,7 @@ def board_input():
     paste(im, "mq_dot.png", *pts[1])
     paste(im, "mq_dot.png", *pts[2])
     paste(im, "mq_mosq_1.png", *pts[5])
-    hud_bar(im, 4, "看轨迹", 2, 0, "香还剩 12.0 秒 · 按 ↑ / ↓", "↑ 上    ↓ 下    香尽前按完 5 下", 120, 120)
+    hud_bar(im, 4, "看轨迹", 2, 0, "盘香烧完前按 ↑ / ↓", "↑ 上    ↓ 下    盘香是倒计时")
     return im
 
 
@@ -114,7 +116,7 @@ def board_burst():
     im = board_input()
     im.alpha_composite(Image.open(os.path.join(ART, "mq_burst_1.png")),
                        (int(160 - 80), int(67 - 80)))
-    hud_bar(im, 4, "看轨迹", 3, 0, "五轮全中 · 下一关", "↑ 上    ↓ 下    香尽前按完 5 下", 120, 120)
+    hud_bar(im, 4, "看轨迹", 3, 0, "五轮全中 · 下一关", "↑ 上    ↓ 下    盘香是倒计时")
     return im
 
 
@@ -125,7 +127,7 @@ def board_bite():
     draw_trail(im, pts, 5, 0.2)
     paste(im, "mq_bump.png", BUMPS_X[0], ARM_Y - 2)
     paste(im, "mq_front.png", BUMPS_X[0], ARM_Y - 16)
-    hud_bar(im, 4, "看轨迹", 0, 1, "没拍中 · 叮了一个小红疙瘩", "↑ 上    ↓ 下    香尽前按完 5 下", 80, 120, urgent=True)
+    hud_bar(im, 4, "看轨迹", 0, 1, "没拍中 · 叮了一个小红疙瘩", "↑ 上    ↓ 下    盘香是倒计时", urgent=True)
     return im
 
 
@@ -214,19 +216,30 @@ def main():
     for k, im in scenes:
         im.convert("RGB").save(os.path.join(OUT, "board_%s.png" % k))
 
-    # 总览拼图：左列试玩版真实封面 / 右列板子各态
-    canvas = Image.new("RGB", (W * 3 + 40, H * 2 + 70), (238, 232, 220))
+    # 总览拼图：真机旧版问题帧 / 试玩版真实封面 / 修复后固件各态
+    items = []
+    frame0 = os.path.join(OUT, "real_frames", "f00_0000.png")
+    if os.path.exists(frame0):
+        dev = Image.open(frame0).convert("RGB").crop((118, 646, 459, 1073))
+        dev = dev.resize((W, H), Image.LANCZOS)
+        dev.save(os.path.join(OUT, "real_device_before.png"))
+        items.append(("DEVICE BEFORE", dev))
+    items.append(("REAL V3 COVER", real))
+    for k, im in scenes:
+        items.append(("BOARD " + k.upper(), im.convert("RGB")))
+
+    cols = 4
+    rows = (len(items) + cols - 1) // cols
+    canvas = Image.new("RGB", (W * cols + 10 * (cols + 1), (H + 24) * rows + 46), (238, 232, 220))
     d = ImageDraw.Draw(canvas)
-    d.text((12, 8), "左：试玩版真实渲染(360x480→240x320)   |   右：固件按源码坐标预览(240x320)",
+    d.text((10, 8), "第1格：真机旧版(修复前)  |  第2格：试玩版真实渲染  |  其余：修复后固件按源码坐标预览",
            font=F(13), fill=(36, 31, 26))
-    labels = ["cover", "show", "input", "burst", "bite", "over"]
-    for idx, (k, im) in enumerate([("cover", real)] + scenes):
-        col, row = idx % 3, idx // 3
+    for idx, (label, im) in enumerate(items):
+        col, row = idx % cols, idx // cols
         x = 10 + col * (W + 10)
-        y = 36 + row * (H + 20)
-        canvas.paste(im.convert("RGB"), (x, y))
-        d.text((x + 4, y + H + 2), "REAL " if idx == 0 else "BOARD " + k.upper(),
-               font=F(10), fill=(100, 80, 60))
+        y = 36 + row * (H + 24)
+        canvas.paste(im, (x, y))
+        d.text((x + 4, y + H + 3), label, font=F(10), fill=(100, 80, 60))
     canvas.save(os.path.join(OUT, "compare_board_vs_v3.png"))
     os.remove(raw)
     print("输出:", os.path.join(OUT, "compare_board_vs_v3.png"))
