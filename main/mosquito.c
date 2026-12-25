@@ -4,8 +4,9 @@
  * 与「灯下拍蚊_水墨试玩版V3.html」同源玩法与坐标（360x480 → 240x320，S=2/3）：
  *   蚊子沿路线飞过 → 淡墨痕迹留在屏上 → 盘香点燃开始倒计时 → 玩家按 ↑/↓ 复现 5 步
  *   → 前 4 下只记进度，最后一下才在终点墨滴炸开；按错或香尽被叮起小红疙瘩。
- *   1–3 关有箭头提示（作答开头闪现后消散）；4–9 关只看墨线；10–14 关墨线时隐时现
- *   且限时 8 秒；15 关起夜战 5.5 秒。4 种童画水墨小蚊子每关随机。
+ *   1–3 关有箭头提示（作答开头闪现后消散）；4–9 关只看墨线；10 关起墨线时隐时现
+ *   且难度递增；作答期轨迹展示 5 秒后消失，每 5 关减 1 秒，最低 1 秒；
+ *   盘香时限随关卡递减；30 关后蚊子飞行逐步加速。4 种童画水墨小蚊子每关随机。
  *
  * 三键：UP / DOWN 复现升降（封面用于选菜单），OK 开始 / 确认。
  * 存档：NVS 命名空间 "mq_save"，只存最高连击与音量。
@@ -84,6 +85,7 @@ static const lv_image_dsc_t tiny_dsc = {
 #define C_RED    lv_color_make(197, 68, 47)
 #define C_PAPER  lv_color_make(233, 221, 194)
 #define C_MIST   lv_color_make(122, 110, 92)
+#define C_SUB    lv_color_make(92, 82, 68)
 #define C_GREEN  lv_color_make(75, 107, 51)
 
 LV_FONT_DECLARE(fishing_cjk_16);
@@ -160,15 +162,30 @@ static bool is_hint(void)  { return level <= 3; }
 static bool is_hard(void)  { return level >= 10; }
 static bool is_night(void) { return level >= 15; }
 
+/* 每步飞行时间：1–30 关从 900ms 递减到 420ms；30 关后逐步加速，最低 180ms */
 static int step_ms(void) {
-    int v = 900 - (level - 1) * 45;
-    return v < 420 ? 420 : v;
+    if (level <= 30) {
+        int v = 900 - (level - 1) * 45;
+        return v < 420 ? 420 : v;
+    }
+    int v = 420 - (level - 30) * 15;
+    return v < 180 ? 180 : v;
 }
+/* 作答期轨迹展示时长：≤10 关 5 秒，15/20/25/30 关各减 1 秒，最低 1 秒 */
+static int trail_sec(void) {
+    int k = (level - 10) / 5;
+    if (k < 0) k = 0;
+    if (k > 4) k = 4;
+    return 5 - k;
+}
+/* 盘香（作答）时限：随关卡平滑递减，始终留足最后 5 下输入 */
 static int answer_sec_x10(void) {
-    if (is_night()) return 55;
-    if (is_hard())  return 80;
-    int v = 240 - (level - 1) * 15;
-    return v < 120 ? 120 : v;
+    int x10;
+    if (level <= 10)       x10 = 240 - (level - 1) * 10;   /* 24.0s → 15.0s */
+    else if (level <= 20)  x10 = 150 - (level - 10) * 5;   /* 14.5s → 10.0s */
+    else if (level <= 30)  x10 = 100 - (level - 20) * 3;   /*  9.7s →  7.0s */
+    else                   x10 =  70 - (level - 30) * 2;   /*  6.8s →  3.0s */
+    return x10 < 30 ? 30 : x10;
 }
 
 /* ===================== UI 影子缓存（防无条件 invalidate） ===================== */
@@ -336,13 +353,13 @@ static void build_ui(void) {
     g_lbl_msg = make_label(g_bar, 4, 9, &fishing_cjk_16, C_INK);
     lv_obj_set_width(g_lbl_msg, SCR_W - 8);
     lv_obj_set_style_text_align(g_lbl_msg, LV_TEXT_ALIGN_CENTER, 0);
-    g_lbl_sub = make_label(g_bar, 4, 31, &fishing_cjk_12, C_MIST);
+    g_lbl_sub = make_label(g_bar, 4, 31, &fishing_cjk_12, C_SUB);
     lv_obj_set_width(g_lbl_sub, SCR_W - 8);
     lv_obj_set_style_text_align(g_lbl_sub, LV_TEXT_ALIGN_CENTER, 0);
 
     /* 封面（全屏 RGB565）+ 封面菜单（后建，在封面之上） */
     g_cover = make_img(&mq_cover_dsc, 0, 0);
-    g_lbl_cover_best = make_label(lv_scr_act(), 10, 250, &fishing_cjk_12, C_MIST);
+    g_lbl_cover_best = make_label(lv_scr_act(), 10, 250, &fishing_cjk_12, C_SUB);
     lv_obj_set_width(g_lbl_cover_best, SCR_W - 20);
     lv_obj_set_style_text_align(g_lbl_cover_best, LV_TEXT_ALIGN_CENTER, 0);
     for (int i = 0; i < 3; i++) {
@@ -609,23 +626,27 @@ static void step(uint32_t now) {
         img_center(g_mosq, MOSQ_DSC[mosq_idx], path[idx].x, path[idx].y);
     } else if (state == ST_INPUT || state == ST_MISSWAIT || state == ST_CLEAR) {
         update_trail_geometry(ROUNDS, cursor + 1);
+        int trail_gone = (state == ST_INPUT &&
+                          (int)(now - t_answer) >= trail_sec() * 1000);
         int q;
-        if (is_hard()) {
+        if (trail_gone) {
+            q = 0;
+        } else if (is_hard()) {
             int period = is_night() ? 1100 : 1500;
             float breath = (sinf((float)now / period * 6.2831853f) + 1.0f) * 0.5f;
-            float lo = is_night() ? 0.06f : 0.14f;
-            float hi = is_night() ? 0.72f : 0.84f;
+            float lo = is_night() ? 0.04f : 0.10f;
+            float hi = is_night() ? 0.70f : 0.82f;
             q = (int)((lo + breath * (hi - lo)) * 16);
         } else {
-            float age_s = (float)(now - t_start) / 1000.0f;
-            float a = 0.88f - age_s * 0.03f;
+            float age_s = (float)(now - t_answer) / 1000.0f;
+            float a = 0.88f - age_s * 0.06f;
             if (a < 0.46f) a = 0.46f;
             q = (int)(a * 16);
         }
         set_trail_opa(q);
         /* 前三关箭头作答开头闪现 → 消散 */
         int aq = 0;
-        if (state == ST_INPUT && is_hint()) {
+        if (state == ST_INPUT && is_hint() && !trail_gone) {
             int hold_ms = 800 - (level - 1) * 150;
             int age_ms = (int)(now - t_start);
             aq = age_ms < hold_ms ? 15 :
@@ -702,18 +723,20 @@ static void step(uint32_t now) {
         }
     }
 
-    const char *msg = "盘香烧完前拍死蚊子";
+    const char *msg = "盘香烧完前打爆蚊子";
     const char *sub = "↑ 上    ↓ 下    盘香是倒计时";
     int urgent = 0;
     if (state == ST_SHOW) {
         msg = is_hint() ? "看它怎么飞 · 记住箭头" :
               (is_hard() ? "看它怎么飞 · 墨线会时隐时现" : "看它怎么飞 · 记住墨线");
-        sub = "飞完点香 · 盘香烧完前打爆蚊子";
+        sub = fmt("飞完点香 · 轨迹只亮 %d 秒", trail_sec());
     } else if (state == ST_INPUT) {
         int left_x10 = answer_sec_x10() - (int)((now - t_answer) / 100);
         if (left_x10 < 0) left_x10 = 0;
         urgent = left_x10 < 25;
-        msg = urgent ? "盘香快烧完了 · 按 ↑ / ↓" : "盘香烧完前按 ↑ / ↓";
+        int trail_gone = (int)(now - t_answer) >= trail_sec() * 1000;
+        msg = urgent ? "盘香快烧完了 · 按 ↑ / ↓" :
+              (trail_gone ? "看不见了 · 按 ↑ / ↓" : "盘香烧完前按 ↑ / ↓");
     } else if (state == ST_BITE || state == ST_MISSWAIT) {
         msg = "没拍中 · 叮了一个小红疙瘩";
     } else if (state == ST_CLEAR) {

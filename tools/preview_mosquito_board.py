@@ -58,7 +58,7 @@ def hud_bar(im, level, badge, combo, bumps, msg, sub, urgent=False):
     d.line((5, BAR_Y, W - 5, BAR_Y), fill=(36, 31, 26), width=1)
     d.text((W / 2, BAR_Y + 17), msg, font=F(15),
            fill=(197, 68, 47) if urgent else (36, 31, 26), anchor="mm")
-    d.text((W / 2, BAR_Y + 38), sub, font=F(11), fill=(122, 110, 92), anchor="mm")
+    d.text((W / 2, BAR_Y + 38), sub, font=F(11), fill=(92, 82, 68), anchor="mm")
 
 
 def draw_trail(im, pts, upto, alpha=1.0):
@@ -96,7 +96,7 @@ def board_show():
     paste(im, "mq_arrow_up.png", *pts[3])
     paste(im, "mq_arrow_down.png", *pts[4])
     paste(im, "mq_mosq_0.png", *pts[4])
-    hud_bar(im, 1, "有提示", 0, 0, "看它怎么飞 · 记住箭头", "飞完点香 · 盘香烧完前打爆蚊子")
+    hud_bar(im, 1, "有提示", 0, 0, "看它怎么飞 · 记住箭头", "飞完点香 · 轨迹只亮 5 秒")
     return im
 
 
@@ -109,6 +109,16 @@ def board_input():
     paste(im, "mq_dot.png", *pts[2])
     paste(im, "mq_mosq_1.png", *pts[5])
     hud_bar(im, 4, "看轨迹", 2, 0, "盘香烧完前按 ↑ / ↓", "↑ 上    ↓ 下    盘香是倒计时")
+    return im
+
+
+def board_trail_gone():
+    """30 关起：轨迹只亮 1 秒即消失，盘香继续烧，凭记忆按。"""
+    im = Image.open(os.path.join(ART, "mq_bg.png")).convert("RGBA")
+    im.alpha_composite(Image.open(os.path.join(ART, "mq_coil_10.png")), (COIL_PX, COIL_PY))
+    pts = [(27, 137), (53, 97), (80, 120), (107, 80), (133, 107), (160, 67)]
+    paste(im, "mq_mosq_2.png", *pts[5])
+    hud_bar(im, 30, "夜战", 6, 0, "看不见了 · 按 ↑ / ↓", "↑ 上    ↓ 下    盘香是倒计时")
     return im
 
 
@@ -209,6 +219,7 @@ def main():
         ("cover", board_cover()),
         ("show", board_show()),
         ("input", board_input()),
+        ("gone", board_trail_gone()),
         ("burst", board_burst()),
         ("bite", board_bite()),
         ("over", board_over()),
