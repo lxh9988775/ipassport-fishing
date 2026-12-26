@@ -171,9 +171,13 @@ def draw_bump_layer(alpha_mul=1.0):
     return im
 
 
+COIL_SZ = 88  # 盘香包围盒边长（烘焙固件用 88，高清海报可覆盖）
+K = 1.0       # 相对固件 S=2/3 的线宽倍率（高清海报覆盖）
+
+
 def draw_coil(cx, cy, R, turns, prog, urgent=False):
-    """盘香燃烧帧，包围盒 88x88，中心 (44,44)，prog=0 未烧 / 1 烧尽"""
-    sz = 88
+    """盘香燃烧帧，包围盒 COIL_SZ x COIL_SZ，prog=0 未烧 / 1 烧尽"""
+    sz = COIL_SZ
     im = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     ox, oy = sz / 2 - cx, sz / 2 - cy
@@ -183,19 +187,20 @@ def draw_coil(cx, cy, R, turns, prog, urgent=False):
         t = i / N
         ang = math.pi * 0.75 + t * math.pi * 2 * turns
         rr = R * (0.10 + 0.90 * t)
-        wob = 0.65 * math.sin(t * 37) + 0.35 * math.cos(t * 23)
+        wob = (0.65 * math.sin(t * 37) + 0.35 * math.cos(t * 23)) * K
         pts.append((cx + math.cos(ang) * (rr + wob) + ox,
                     cy + math.sin(ang) * (rr + wob) * 0.86 + oy))
     burn = int(N * (1 - prog))
+    w1 = max(1, int(round(K)))
     if burn < N:
         # 香灰淡虚线
         for i in range(burn, N, 5):
             j = min(N, i + 2)
-            d.line([pts[i], pts[j]], fill=(90, 80, 70, 72), width=1)
+            d.line([pts[i], pts[j]], fill=(90, 80, 70, 72), width=w1)
     if burn > 0:
         sub = pts[:burn + 1]
-        d.line(sub, fill=(48, 42, 36, 224), width=3, joint="curve")
-        d.line([(x + 0.8, y + 0.6) for x, y in sub], fill=(48, 42, 36, 70), width=1)
+        d.line(sub, fill=(48, 42, 36, 224), width=max(1, int(round(3 * K))), joint="curve")
+        d.line([(x + 0.8 * K, y + 0.6 * K) for x, y in sub], fill=(48, 42, 36, 70), width=w1)
     if prog < 0.999:
         e = pts[max(0, min(N, burn))]
         hr = (15 if urgent else 11) * S
@@ -208,10 +213,10 @@ def draw_coil(cx, cy, R, turns, prog, urgent=False):
         sw = math.sin(prog * 14) * 5 * S
         cubic(d, (e[0], e[1] - 3 * S), (e[0] + 6 * S + sw, e[1] - 13 * S),
               (e[0] - 8 * S + sw, e[1] - 22 * S), (e[0] + 3 * S + sw * 1.4, e[1] - 34 * S),
-              (90, 80, 70, 92 if urgent else 68), 1)
+              (90, 80, 70, 92 if urgent else 68), w1)
         cubic(d, (e[0] + 2 * S, e[1] - 3 * S), (e[0] - 4 * S - sw, e[1] - 12 * S),
               (e[0] + 9 * S - sw, e[1] - 20 * S), (e[0] - 2 * S - sw, e[1] - 30 * S),
-              (90, 80, 70, 38), 1)
+              (90, 80, 70, 38), w1)
     return im
 
 
