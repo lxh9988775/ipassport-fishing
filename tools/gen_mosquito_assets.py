@@ -13,15 +13,31 @@ gen_mosquito_assets.py - 烘焙「别让蚊子活到第100关」240x320 板子�
 import math
 import os
 import random
+import sys
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "build", "mosquito_ui")
+LANG = "zh"
 ART = os.path.join(ROOT, "build", "mosquito_art")
 OUT_C = os.path.join(ROOT, "assets", "mosquito_assets.c")
 OUT_H = os.path.join(ROOT, "assets", "mosquito_assets.h")
 KAI = r"C:/Windows/Fonts/simkai.ttf"
 BRUSH = r"C:/Windows/Fonts/STXINGKA.TTF"  # 华文行楷，封面主标题毛笔字体
+
+
+def set_lang(lang):
+    """zh=中文默认构建；en=独立英文默认构建（资产与 C 数组分文件，不覆盖中文版）"""
+    global LANG, ART, OUT_C, OUT_H
+    LANG = lang
+    if lang == "en":
+        ART = os.path.join(ROOT, "build", "mosquito_art_en")
+        OUT_C = os.path.join(ROOT, "assets", "mosquito_assets_en.c")
+        OUT_H = os.path.join(ROOT, "assets", "mosquito_assets_en.h")
+    else:
+        ART = os.path.join(ROOT, "build", "mosquito_art")
+        OUT_C = os.path.join(ROOT, "assets", "mosquito_assets.c")
+        OUT_H = os.path.join(ROOT, "assets", "mosquito_assets.h")
 
 S = 2.0 / 3.0
 W, H = 240, 320
@@ -129,7 +145,8 @@ def draw_seal(draw, cx, cy, size, alpha):
     draw.rounded_rectangle((cx - sz / 2 + 1.6, cy - sz / 2 + 1.6,
                             cx + sz / 2 - 1.6, cy + sz / 2 - 1.6),
                            radius=r * 0.6, outline=(255, 246, 228, int(217 * a)), width=1)
-    draw.text((cx, cy + sz * 0.04), "啪", font=FONT(size * S * 0.6),
+    seal_txt = "!" if LANG == "en" else "啪"
+    draw.text((cx, cy + sz * 0.04), seal_txt, font=FONT(size * S * 0.6),
               fill=(255, 243, 222, int(255 * a)), anchor="mm")
 
 
@@ -322,30 +339,51 @@ def build_images():
     # 1) 游戏底图：宣纸 + 淡装饰 + 手背 + 靶位（盘香与蚊子动态叠加）
     bg = paper.convert("RGBA")
     bd = ImageDraw.Draw(bg)
-    draw_verse(bd, 312 * S, 82 * S, "墨影留痕", 19, 0.16)
-    draw_seal(bd, 312 * S, 178 * S, 22, 0.16)
+    if LANG == "en":
+        draw_seal(bd, 312 * S, 178 * S, 22, 0.16)
+    else:
+        draw_verse(bd, 312 * S, 82 * S, "墨影留痕", 19, 0.16)
+        draw_seal(bd, 312 * S, 178 * S, 22, 0.16)
     draw_arm(bd)
     bg.convert("RGB").save(os.path.join(ART, "mq_bg.png"))
 
     # 2) 封面：完整水墨主视觉
     cover = paper.convert("RGBA")
     cd = ImageDraw.Draw(cover)
-    draw_verse(cd, 312 * S, 82 * S, "墨影留痕", 19, 1.0)
-    draw_seal(cd, 312 * S, 178 * S, 22, 1.0)
+    if LANG == "en":
+        draw_seal(cd, 312 * S, 178 * S, 22, 1.0)
+    else:
+        draw_verse(cd, 312 * S, 82 * S, "墨影留痕", 19, 1.0)
+        draw_seal(cd, 312 * S, 178 * S, 22, 1.0)
     cover.alpha_composite(coil_frames[0], (int(290 * S - 44), int(300 * S - 44)))
     cd = ImageDraw.Draw(cover)
-    # 毛笔主标题：华文行楷，两行排布，「100」朱红点题
-    cx = 152 * S
-    cd.text((cx, 43), "别让蚊子", font=BRUSH_FONT(42), fill=INK_DEEP, anchor="mm")
-    segs = [("活到第", BRUSH_FONT(32), INK_DEEP),
-            ("100", BRUSH_FONT(36), RED),
-            ("关", BRUSH_FONT(32), INK_DEEP)]
-    total = sum(f.getlength(t) for t, f, _ in segs)
-    x = cx - total / 2
-    for txt, f, col in segs:
-        cd.text((x, 84), txt, font=f, fill=col, anchor="lm")
-        x += f.getlength(txt)
-    cd.text((cx, 120), "飞完留下墨线 · 香尽前拍死蚊子", font=FONT(12), fill=MIST, anchor="mm")
+    if LANG == "en":
+        # 英文手写毛笔标题（华文行楷英文斜体，三行，100 朱红点题）
+        cx = W / 2
+        cd.text((cx, 36), "Don't Let the", font=BRUSH_FONT(24), fill=INK_DEEP, anchor="mm")
+        cd.text((cx, 70), "Mosquito", font=BRUSH_FONT(40), fill=INK_DEEP, anchor="mm")
+        segs = [("Reach ", BRUSH_FONT(32), INK_DEEP),
+                ("100", BRUSH_FONT(36), RED)]
+        total = sum(f.getlength(t) for t, f, _ in segs)
+        x = cx - total / 2
+        for txt, f, col in segs:
+            cd.text((x, 102), txt, font=f, fill=col, anchor="lm")
+            x += f.getlength(txt)
+        cd.text((cx, 125), "Trace the ink · Beat the incense",
+                font=BRUSH_FONT(11), fill=MIST, anchor="mm")
+    else:
+        # 毛笔主标题：华文行楷，两行排布，「100」朱红点题
+        cx = 152 * S
+        cd.text((cx, 43), "别让蚊子", font=BRUSH_FONT(42), fill=INK_DEEP, anchor="mm")
+        segs = [("活到第", BRUSH_FONT(32), INK_DEEP),
+                ("100", BRUSH_FONT(36), RED),
+                ("关", BRUSH_FONT(32), INK_DEEP)]
+        total = sum(f.getlength(t) for t, f, _ in segs)
+        x = cx - total / 2
+        for txt, f, col in segs:
+            cd.text((x, 84), txt, font=f, fill=col, anchor="lm")
+            x += f.getlength(txt)
+        cd.text((cx, 120), "飞完留下墨线 · 香尽前拍死蚊子", font=FONT(12), fill=MIST, anchor="mm")
     demo = [P(92, 302), P(134, 266), P(176, 292), P(212, 246)]
     draw_trail(cd, demo, 3, 0.9)
     paste_rgba(cover, front, 52 * S, 398 * S)
@@ -356,13 +394,19 @@ def build_images():
     # 3) 结束页：宣纸 + 淡装饰 + 手背 + 三个红疙瘩
     over = paper.convert("RGBA")
     od = ImageDraw.Draw(over)
-    draw_verse(od, 312 * S, 82 * S, "墨影留痕", 19, 0.45)
-    draw_seal(od, 312 * S, 178 * S, 22, 0.45)
+    if LANG == "en":
+        draw_seal(od, 312 * S, 178 * S, 22, 0.45)
+    else:
+        draw_verse(od, 312 * S, 82 * S, "墨影留痕", 19, 0.45)
+        draw_seal(od, 312 * S, 178 * S, 22, 0.45)
     draw_arm(od)
     for bx in BUMPS:
         paste_rgba(over, bump, bx, ARM_Y - 2)
     od = ImageDraw.Draw(over)
-    od.text((W / 2, 112 * S), "被叮满啦", font=FONT(34), fill=RED, anchor="mm")
+    if LANG == "en":
+        od.text((W / 2, 112 * S), "BITTEN!", font=BRUSH_FONT(34), fill=RED, anchor="mm")
+    else:
+        od.text((W / 2, 112 * S), "被叮满啦", font=FONT(34), fill=RED, anchor="mm")
     over.convert("RGB").save(os.path.join(ART, "mq_over.png"))
 
     # 输出透明素材
@@ -424,6 +468,8 @@ def emit(parts, index, name, path, fmt):
 
 
 def main():
+    lang = "en" if "--lang" in sys.argv and sys.argv[sys.argv.index("--lang") + 1] == "en" else "zh"
+    set_lang(lang)
     build_images()
     names = []
     # 不透明全屏图（RGB565，运行期零 alpha 混合）

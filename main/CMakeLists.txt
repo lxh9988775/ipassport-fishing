@@ -13,10 +13,12 @@ target_sources(${COMPONENT_LIB} PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/../assets/fonts/fishing_cjk_12.c"
 )
 
-# 别让蚊子活到第100关贴图资产（由 tools/gen_mosquito_assets.py 自动生成，勿手工编辑）：
-# 宣纸底/封面 RGB565 不透明；小蚊子/墨滴/红疙瘩/盘香燃烧帧/箭头 RGB565A8 最小包围盒。
+# 英文默认构建（mosquito-en 分支）：仅屏上文案与全屏题字英文化，玩法与坐标不变。
+target_compile_definitions(${COMPONENT_LIB} PRIVATE MOSQ_LANG_EN=1)
+
+# 英文贴图资产（由 tools/gen_mosquito_assets.py --lang en 自动生成，勿手工编辑）：
 target_sources(${COMPONENT_LIB} PRIVATE
-    "${CMAKE_CURRENT_LIST_DIR}/../assets/mosquito_assets.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../assets/mosquito_assets_en.c"
 )
 
 # 别让蚊子活到第100关音频：16k16bit mono const 存 flash（由 tools/gen_mosquito_audio.py 自动生成）。

@@ -35,7 +35,82 @@
 #include "bsp_display.h"
 #include "bsp_button.h"
 #include "mosquito_audio.h"
+#ifdef MOSQ_LANG_EN
+#include "mosquito_assets_en.h"
+/* 英文默认构建：所有屏上文案短词化，逐条按 12/16px 字库宽度核对无截断/重叠 */
+#define T_LV             "LV %d"
+#define T_BADGE_HINT     "HINT"
+#define T_BADGE_NIGHT    "NIGHT"
+#define T_BADGE_FADE     "FADE"
+#define T_BADGE_TRACE    "TRACE"
+#define T_COMBO          "x%d"
+#define T_COVER_BEST     "Best LV %d · Combo %d"
+#define T_MENU_START     "Press OK to Play"
+#define T_MENU_SWAP      "Swap Mosquito"
+#define T_MENU_SOUND_ON  "Sound: On"
+#define T_MENU_SOUND_OFF "Sound: Off"
+#define T_MENU_BOARD     "Records"
+#define T_BOARD_TITLE    "Records"
+#define T_ROW_LEVEL      "Best Level"
+#define T_ROW_COMBO      "Best Combo"
+#define T_ROW_RUN        "Best Run"
+#define T_ROW_TOTAL      "Total Slaps"
+#define T_ROW_100        "100-Mosquito"
+#define T_BOARD_TIP      "OK / Hold to return"
+#define T_VAL_LEVEL      "Level %d"
+#define T_VAL_COMBO      "%d x"
+#define T_VAL_KILLS      "%d"
+#define T_OVER_INFO      "Reached LV %d · Best x%d"
+#define T_OVER_TIP       "OK to play again"
+#define T_MSG_IDLE       "↑ / ↓ before incense ends"
+#define T_SUB_IDLE       "↑ UP   ↓ DOWN   Incense = timer"
+#define T_MSG_HINT       "Watch & learn the arrows"
+#define T_MSG_FADE       "Watch & learn the ink"
+#define T_MSG_WATCH      "Watch & learn the trail"
+#define T_SUB_TRAIL      "Trail stays %d s after flight"
+#define T_MSG_URGENT     "Incense almost out · ↑ / ↓"
+#define T_MSG_GONE       "Trail gone · ↑ / ↓"
+#define T_MSG_INPUT      "Match with ↑ / ↓"
+#define T_MSG_BITE       "Missed · one red bump!"
+#define T_MSG_CLEAR      "Perfect 5 · Next level"
+#else
 #include "mosquito_assets.h"
+#define T_LV             "第 %d 关"
+#define T_BADGE_HINT     "有提示"
+#define T_BADGE_NIGHT    "夜战"
+#define T_BADGE_FADE     "时隐时现"
+#define T_BADGE_TRACE    "看轨迹"
+#define T_COMBO          "连击 %d"
+#define T_COVER_BEST     "最高第 %d 关 · 连击 %d"
+#define T_MENU_START     "按 OK 开始"
+#define T_MENU_SWAP      "换一只蚊子"
+#define T_MENU_SOUND_ON  "音效：开"
+#define T_MENU_SOUND_OFF "音效：关"
+#define T_MENU_BOARD     "挑战榜"
+#define T_BOARD_TITLE    "挑战榜"
+#define T_ROW_LEVEL      "最高关卡"
+#define T_ROW_COMBO      "最高连击"
+#define T_ROW_RUN        "单局拍蚊"
+#define T_ROW_TOTAL      "累计拍蚊"
+#define T_ROW_100        "百蚊挑战"
+#define T_BOARD_TIP      "按 OK 或长按返回"
+#define T_VAL_LEVEL      "第 %d 关"
+#define T_VAL_COMBO      "%d 连"
+#define T_VAL_KILLS      "%d 只"
+#define T_OVER_INFO      "抵达第 %d 关 · 最高连击 %d"
+#define T_OVER_TIP       "按 OK 再来一局"
+#define T_MSG_IDLE       "盘香烧完前打爆蚊子"
+#define T_SUB_IDLE       "↑ 上    ↓ 下    盘香是倒计时"
+#define T_MSG_HINT       "看它怎么飞 · 记住箭头"
+#define T_MSG_FADE       "看它怎么飞 · 墨线会时隐时现"
+#define T_MSG_WATCH      "看它怎么飞 · 记住墨线"
+#define T_SUB_TRAIL      "飞完点香 · 轨迹只亮 %d 秒"
+#define T_MSG_URGENT     "盘香快烧完了 · 按 ↑ / ↓"
+#define T_MSG_GONE       "看不见了 · 按 ↑ / ↓"
+#define T_MSG_INPUT      "盘香烧完前按 ↑ / ↓"
+#define T_MSG_BITE       "没拍中 · 叮了一个小红疙瘩"
+#define T_MSG_CLEAR      "五轮全中 · 下一关"
+#endif
 
 /* ===================== 基础常量（与试玩版同源坐标） ===================== */
 #define SCR_W 240
@@ -400,7 +475,7 @@ static void build_ui(void) {
     g_lbl_board_title = make_label(g_board, 10, 36, &fishing_cjk_16, C_RED);
     lv_obj_set_width(g_lbl_board_title, SCR_W - 20);
     lv_obj_set_style_text_align(g_lbl_board_title, LV_TEXT_ALIGN_CENTER, 0);
-    static const char *ROWS[5] = { "最高关卡", "最高连击", "单局拍蚊", "累计拍蚊", "百蚊挑战" };
+    static const char *ROWS[5] = { T_ROW_LEVEL, T_ROW_COMBO, T_ROW_RUN, T_ROW_TOTAL, T_ROW_100 };
     for (int i = 0; i < 5; i++) {
         int y = 78 + i * 34;
         g_lbl_board[i] = make_label(g_board, 24, y, &fishing_cjk_12, C_SUB);
@@ -412,8 +487,8 @@ static void build_ui(void) {
     g_lbl_board_tip = make_label(g_board, 10, 278, &fishing_cjk_12, C_SUB);
     lv_obj_set_width(g_lbl_board_tip, SCR_W - 20);
     lv_obj_set_style_text_align(g_lbl_board_tip, LV_TEXT_ALIGN_CENTER, 0);
-    set_text_cached(g_lbl_board_tip, "按 OK 或长按返回", &s_last_board_tip);
-    set_text_cached(g_lbl_board_title, "挑战榜", &s_last_board_title);
+    set_text_cached(g_lbl_board_tip, T_BOARD_TIP, &s_last_board_tip);
+    set_text_cached(g_lbl_board_title, T_BOARD_TITLE, &s_last_board_title);
 
     /* 铁律 5：全屏底图沉底 */
     lv_obj_move_to_index(g_bg, 0);
@@ -587,11 +662,11 @@ static void step(uint32_t now) {
         board_show(false);
         img_set_src(g_cover, &mq_cover_dsc);
         set_text_cached(g_lbl_cover_best,
-                        fmt("最高第 %d 关 · 连击 %d", g_best_level, g_best), &s_last_best);
-        static const char *MENU[4] = { "按 OK 开始", "换一只蚊子", "音效：开", "挑战榜" };
+                        fmt(T_COVER_BEST, g_best_level, g_best), &s_last_best);
+        static const char *MENU[4] = { T_MENU_START, T_MENU_SWAP, T_MENU_SOUND_ON, T_MENU_BOARD };
         static int menu_col[4] = { -1, -1, -1, -1 };
         for (int i = 0; i < 4; i++) {
-            const char *txt = (i == 2 && g_vol == 0) ? "音效：关" : MENU[i];
+            const char *txt = (i == 2 && g_vol == 0) ? T_MENU_SOUND_OFF : MENU[i];
             set_text_cached(g_lbl_cover_menu[i],
                             i == cover_sel ? fmt("> %s <", txt) : txt, &s_last_menu[i]);
             set_label_color_cached(g_lbl_cover_menu[i],
@@ -607,10 +682,10 @@ static void step(uint32_t now) {
         board_show(true);
         set_text_cached(g_lbl_cover_best, "", &s_last_best);
         for (int i = 0; i < 4; i++) set_text_cached(g_lbl_cover_menu[i], "", &s_last_menu[i]);
-        set_text_cached(g_lbl_board_val[0], fmt("第 %d 关", g_best_level), &s_last_board_val[0]);
-        set_text_cached(g_lbl_board_val[1], fmt("%d 连", g_best), &s_last_board_val[1]);
-        set_text_cached(g_lbl_board_val[2], fmt("%d 只", g_best_run), &s_last_board_val[2]);
-        set_text_cached(g_lbl_board_val[3], fmt("%d 只", g_total_kills), &s_last_board_val[3]);
+        set_text_cached(g_lbl_board_val[0], fmt(T_VAL_LEVEL, g_best_level), &s_last_board_val[0]);
+        set_text_cached(g_lbl_board_val[1], fmt(T_VAL_COMBO, g_best), &s_last_board_val[1]);
+        set_text_cached(g_lbl_board_val[2], fmt(T_VAL_KILLS, g_best_run), &s_last_board_val[2]);
+        set_text_cached(g_lbl_board_val[3], fmt(T_VAL_KILLS, g_total_kills), &s_last_board_val[3]);
         set_text_cached(g_lbl_board_val[4], fmt("%d / 100", g_total_kills), &s_last_board_val[4]);
         return;
     }
@@ -756,8 +831,8 @@ static void step(uint32_t now) {
         for (int i = 0; i < ROUNDS; i++) hide_img(g_arrow[i]);
         set_trail_opa(0);
         set_text_cached(g_lbl_over_info,
-                        fmt("抵达第 %d 关 · 最高连击 %d", level, g_best), &s_last_over);
-        set_text_cached(g_lbl_over_tip, "按 OK 再来一局", &s_last_over_tip);
+                        fmt(T_OVER_INFO, level, g_best), &s_last_over);
+        set_text_cached(g_lbl_over_tip, T_OVER_TIP, &s_last_over_tip);
         return;
     }
 
@@ -780,13 +855,13 @@ static void step(uint32_t now) {
 
     /* HUD 与底栏（游戏态显示；封面/结束态被全屏图盖住） */
     img_set_src(g_over, &tiny_dsc);
-    set_text_cached(g_lbl_lv, fmt("第 %d 关", level), &s_last_lv);
-    const char *badge = is_hint() ? "有提示" :
-                        (is_night() ? "夜战" : (is_hard() ? "时隐时现" : "看轨迹"));
+    set_text_cached(g_lbl_lv, fmt(T_LV, level), &s_last_lv);
+    const char *badge = is_hint() ? T_BADGE_HINT :
+                        (is_night() ? T_BADGE_NIGHT : (is_hard() ? T_BADGE_FADE : T_BADGE_TRACE));
     set_text_cached(g_lbl_badge, badge, &s_last_badge);
     static int badge_col = -1, msg_col = -1, hud_dot_col[3] = { -1, -1, -1 };
     set_label_color_cached(g_lbl_badge, is_hint() ? C_GREEN : C_RED, &badge_col);
-    set_text_cached(g_lbl_combo, fmt("连击 %d", combo), &s_last_combo);
+    set_text_cached(g_lbl_combo, fmt(T_COMBO, combo), &s_last_combo);
     for (int i = 0; i < 3; i++) {
         int want = i < bumps ? (int)lv_color_to_u16(C_RED) : -1;
         if (want == hud_dot_col[i]) continue;
@@ -799,24 +874,24 @@ static void step(uint32_t now) {
         }
     }
 
-    const char *msg = "盘香烧完前打爆蚊子";
-    const char *sub = "↑ 上    ↓ 下    盘香是倒计时";
+    const char *msg = T_MSG_IDLE;
+    const char *sub = T_SUB_IDLE;
     int urgent = 0;
     if (state == ST_SHOW) {
-        msg = is_hint() ? "看它怎么飞 · 记住箭头" :
-              (is_hard() ? "看它怎么飞 · 墨线会时隐时现" : "看它怎么飞 · 记住墨线");
-        sub = fmt("飞完点香 · 轨迹只亮 %d 秒", trail_sec());
+        msg = is_hint() ? T_MSG_HINT :
+              (is_hard() ? T_MSG_FADE : T_MSG_WATCH);
+        sub = fmt(T_SUB_TRAIL, trail_sec());
     } else if (state == ST_INPUT) {
         int left_x10 = answer_sec_x10() - (int)((now - t_answer) / 100);
         if (left_x10 < 0) left_x10 = 0;
         urgent = left_x10 < 25;
         int trail_gone = (int)(now - t_answer) >= trail_sec() * 1000;
-        msg = urgent ? "盘香快烧完了 · 按 ↑ / ↓" :
-              (trail_gone ? "看不见了 · 按 ↑ / ↓" : "盘香烧完前按 ↑ / ↓");
+        msg = urgent ? T_MSG_URGENT :
+              (trail_gone ? T_MSG_GONE : T_MSG_INPUT);
     } else if (state == ST_BITE || state == ST_MISSWAIT) {
-        msg = "没拍中 · 叮了一个小红疙瘩";
+        msg = T_MSG_BITE;
     } else if (state == ST_CLEAR) {
-        msg = "五轮全中 · 下一关";
+        msg = T_MSG_CLEAR;
     }
     set_text_cached(g_lbl_msg, msg, &s_last_msg);
     set_text_cached(g_lbl_sub, sub, &s_last_sub);
