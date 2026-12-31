@@ -7,6 +7,7 @@ typedef enum {
     MQ_SFX_BITE,       // 被叮：上扬嗡声 + 尖叮
     MQ_SFX_TURN,       // 轮到你了：双音提示
     MQ_SFX_KEY,        // 按键轻响（用短音）
+    MQ_SFX_BONUS,      // 连击续香：往上一挑的清脆双音
 } mq_sfx_t;
 
 void mosquito_audio_start(void);
