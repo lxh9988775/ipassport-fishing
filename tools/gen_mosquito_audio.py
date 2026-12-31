@@ -20,6 +20,7 @@ TRACKS = [
     ("mq_sfx_slap", "sfx_slap.wav"),
     ("mq_sfx_bite", "sfx_bite.wav"),
     ("mq_sfx_turn", "sfx_turn.wav"),
+    ("mq_sfx_bonus", "sfx_bonus.wav"),
     ("mq_sfx_buzz", "sfx_buzz.wav"),
 ]
 

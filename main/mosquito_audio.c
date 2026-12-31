@@ -32,6 +32,7 @@ static const uint8_t *sfx_ptr(int s) {
         case MQ_SFX_BITE: return mq_sfx_bite_data;
         case MQ_SFX_TURN: return mq_sfx_turn_data;
         case MQ_SFX_KEY:  return mq_sfx_turn_data;
+        case MQ_SFX_BONUS: return mq_sfx_bonus_data;
         default:          return mq_sfx_turn_data;
     }
 }
@@ -41,6 +42,7 @@ static size_t sfx_len(int s) {
         case MQ_SFX_BITE: return mq_sfx_bite_len;
         case MQ_SFX_TURN: return mq_sfx_turn_len;
         case MQ_SFX_KEY:  return 1800;   /* 截取前 56ms 作轻点声 */
+        case MQ_SFX_BONUS: return mq_sfx_bonus_len;
         default:          return mq_sfx_turn_len;
     }
 }

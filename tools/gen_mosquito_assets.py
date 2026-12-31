@@ -303,8 +303,10 @@ def paste_rgba(base_rgba, sprite, cx, cy):
 def build_images():
     os.makedirs(ART, exist_ok=True)
     paper = make_paper()
-    mosqs = [scale_sprite(fn, 48) for fn in
-             ["sp_kid_fly_s.png", "sp_m2.png", "sp_m3.png", "sp_m4.png"]]
+    mosq_files = ["sp_kid_fly_s.png", "sp_m2.png", "sp_m3.png", "sp_m4.png"]
+    mosqs = [scale_sprite(fn, 48) for fn in mosq_files]
+    # 挑战榜「蚊谱收录」用的 36px 小图（与 4 种蚊性一一对应）
+    small_mosqs = [scale_sprite(fn, 36) for fn in mosq_files]
     front = scale_sprite("sp_kid_front_s.png", 32)
     bump = draw_bump_layer()
     dot = draw_dot_layer()
@@ -363,6 +365,8 @@ def build_images():
     # 输出透明素材
     for i, m in enumerate(mosqs):
         m.save(os.path.join(ART, "mq_mosq_%d.png" % i))
+    for i, m in enumerate(small_mosqs):
+        m.save(os.path.join(ART, "mq_ms_%d.png" % i))
     front.save(os.path.join(ART, "mq_front.png"))
     bump.save(os.path.join(ART, "mq_bump.png"))
     dot.save(os.path.join(ART, "mq_dot.png"))
@@ -427,6 +431,7 @@ def main():
               ("mq_over", "mq_over.png", "rgb565")]
     # 透明小精灵（RGB565A8）
     names += [("mq_mosq_%d" % i, "mq_mosq_%d.png" % i, "rgb565a8") for i in range(4)]
+    names += [("mq_ms_%d" % i, "mq_ms_%d.png" % i, "rgb565a8") for i in range(4)]
     names += [("mq_front", "mq_front.png", "rgb565a8"),
               ("mq_bump", "mq_bump.png", "rgb565a8"),
               ("mq_dot", "mq_dot.png", "rgb565a8")]

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>别让蚊子活到第100关 · 水墨试玩版 V4</title>
+<style>
+  :root{--ink:#241F1A;--paper:#F2E9D5;--paper2:#E9DDC2;--red:#C5442F;--soft:#7A6E5C}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;min-height:100vh;background:#DDD3BE;color:var(--ink);
+    font-family:"KaiTi","STKaiti","Kaiti SC","Songti SC","SimSun",serif;
+    display:flex;align-items:center;justify-content:center;padding:18px}
+  .stage{display:flex;gap:26px;align-items:flex-start;flex-wrap:wrap;justify-content:center}
+  .device{width:360px;flex:0 0 360px}
+  .screen{width:360px;height:480px;position:relative;border-radius:12px;overflow:hidden;
+    box-shadow:0 16px 40px rgba(70,52,28,.35),0 0 0 6px #2B2520,0 0 0 8px #4C4238}
+  canvas{display:block;width:360px;height:480px}
+  .keys{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:16px}
+  .key{background:#FBF5E6;border:1.5px solid #2B2520;border-bottom:4px solid #2B2520;
+    border-radius:12px;color:var(--ink);padding:12px 4px;text-align:center;font-size:19px;
+    cursor:pointer;user-select:none;transition:transform .06s,background .12s}
+  .key small{display:block;font-size:10px;color:#7A6E5C;margin-top:2px;letter-spacing:2px;font-family:sans-serif}
+  .key:active,.key.down{transform:translateY(2px);background:#EFE3C8;border-bottom-width:2px}
+  .key.ok{background:var(--red);color:#FFF6E4;border-color:#7E2A1B;border-bottom-color:#5A1D11}
+  .key.ok small{color:#F6D2C4}
+  .side{width:320px;flex:0 0 320px;padding-top:4px}
+  .side h1{font-size:26px;margin:0 0 4px;letter-spacing:4px}
+  .tag{font-size:10px;color:var(--red);letter-spacing:2px;border:1px solid #C5442F;
+    display:inline-block;padding:2px 9px;border-radius:99px;margin-bottom:12px;font-family:sans-serif}
+  .side p{font-size:13px;color:#5B5145;line-height:1.85;margin:0 0 12px}
+  .panel{background:#F8F1DF;border:1px solid #D3C4A4;border-radius:10px;padding:11px 13px;margin-bottom:11px}
+  .panel h3{font-size:13px;margin:0 0 6px;letter-spacing:2px}
+  .row{display:flex;justify-content:space-between;font-size:12px;color:#7A6E5C;padding:3px 0}
+  .row b{color:var(--ink);font-weight:600}
+  .pill{font-size:10px;padding:1px 7px;border-radius:99px;font-family:sans-serif}
+  .pill.h{background:#DCE6CE;color:#4B6B33}.pill.n{background:#F3D5CC;color:#A23A26}
+  .hint{font-size:11.5px;color:#6E6353;line-height:1.75}
+  .dex{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+  .dex .card{background:#F2E9D5;border:1px solid #D3C4A4;border-radius:7px;padding:4px 4px 4px;
+    cursor:pointer;text-align:center;opacity:.5;transition:border-color .15s,box-shadow .15s,opacity .15s}
+  .dex .card.got{opacity:.92}
+  .dex .card.on{border:2px solid var(--red);box-shadow:0 0 0 2px rgba(197,68,47,.14);opacity:1}
+  .dex .card img{width:100%;height:54px;object-fit:contain;display:block}
+  .dex .card span{display:block;font-size:11.5px;margin-top:2px;color:var(--ink)}
+  .dex .card small{display:block;font-size:10px;color:#7A6E5C;line-height:1.35;margin-top:1px;min-height:26px}
+  .curmos{font-size:11px;color:#7A6E5C;margin-top:6px;line-height:1.6}
+  .curmos b{color:var(--ink)}
+  .audrow{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .btn.mini{padding:4px 9px;font-size:11px;margin-top:6px}
+  .btn{background:transparent;border:1px solid #B8A888;color:#5B5145;border-radius:8px;
+    padding:6px 12px;font-size:12px;cursor:pointer;margin-top:8px;font-family:inherit}
+  .btn:hover{border-color:var(--red);color:var(--red)}
+  .btnrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  @media(max-width:780px){
+    body{padding:8px;align-items:flex-start}
+    .stage{gap:14px}
+    .device{width:min(360px,94vw);flex:0 0 auto}
+    .screen{width:min(360px,94vw);height:calc(min(360px,94vw)*4/3)}
+    canvas{width:100%;height:100%}
+    .side{width:min(360px,94vw);flex:0 0 auto}
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="device">
+    <div class="screen"><canvas id="cv" width="360" height="480"></canvas></div>
+    <div class="keys">
+      <div class="key" id="kUp" data-act="up">↑<small>上</small></div>
+      <div class="key" id="kDown" data-act="down">↓<small>下</small></div>
+      <div class="key ok" id="kOk" data-act="ok">拍<small>OK / 开始</small></div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="tag">CHILD INK · V4 PLAYABLE</div>
+    <h1>别让蚊子活到第100关</h1>
+    <p>儿童国画小蚊子沿路线飞过，留下淡墨痕迹；飞完停下来等你按 ↑ / ↓ 复现。右下角盘香同步燃烧，香尽前要把蚊子打爆。首次开始先走 2 步试拍教学。</p>
+    <div class="panel">
+      <h3>本局状态</h3>
+      <div class="row"><span>关卡 / 提示</span><b id="sLv">—</b></div>
+      <div class="row"><span>本关蚊性</span><b id="sType">—</b></div>
+      <div class="row"><span>轮次</span><b id="sStep">—</b></div>
+      <div class="row"><span>连击 / 最高</span><b id="sCombo">0 / 0</b></div>
+      <div class="row"><span>盘香 / 续香</span><b id="sCoil">—</b></div>
+      <div class="row"><span>小红疙瘩</span><b id="sBump">0 / 3</b></div>
+    </div>
+    <div class="panel">
+      <h3>蚊谱 · 4 种蚊性</h3>
+      <div class="dex" id="gallery"></div>
+      <div class="curmos">本关登场：<b id="sMosq">—</b></div>
+      <div class="curmos">已收录 <b id="sTypes">0 / 4</b> · 点小图可指定下一关登场</div>
+      <button class="btn mini" id="btnShuffle">换一只</button>
+    </div>
+    <div class="panel">
+      <h3>音效</h3>
+      <div class="audrow">
+        <button class="btn mini" id="btnMute">音效：开</button>
+        <button class="btn mini" id="btnTrySlap">试听拍蚊</button>
+        <button class="btn mini" id="btnTryBuzz">试听蚊叫</button>
+        <button class="btn mini" id="btnTryBite">试听被叮</button>
+      </div>
+      <div class="hint" style="margin-top:6px">飞行时持续嗡嗡，停住等你按的时候安静；最后一下打爆是「啪」＋墨滴飞溅；连击续香有一声清脆双音。</div>
+    </div>
+    <div class="panel">
+      <h3>规则</h3>
+      <div class="hint">每关 5 轮，整局 3 滴血。按完整条 5 个方向，最后一下才把蚊子打爆（墨滴炸开）；中途按错或超时，蚊子飞到手背叮一个朱红疙瘩并重播本关。三个疙瘩满即结束。</div>
+      <div class="hint" style="margin-top:6px">流程：蚊子先沿路线飞完 → 淡墨痕迹留在屏上 → 停下来等你按 ↑ / ↓ 复现。前三关有箭头闪现后消散；第 4–9 关只看墨线；第 10 关起墨线时隐时现；第 15 关起进入夜战。飞完后盘香开始燃烧：必须在香烧完前按完 5 下把蚊子打爆。香尽时限：第 1 关 24 秒，逐关缩短至第 9 关 12 秒、第 10–14 关 8 秒、第 15 关起 5.5 秒。</div>
+      <div class="hint" style="margin-top:6px">V4 新增：① 4 种蚊性随机（急飞蚊某一步加速、虚影蚊某段墨线极淡、假动作蚊演示时多晃一下）；② 每连中 3 下盘香回退一小截（续香 +0.8 秒起，连击越高续得越多，每关最多续 3.2 秒）；③ 首次开始 2 步试拍教学；④ 挑战榜段位：拍蚊学徒 → 执扇人（第 10 关）→ 灭蚊宗师（第 30 关），累计拍死 100 只解锁「百蚊」纪念朱印。</div>
+      <div class="btnrow">
+        <button class="btn" id="btnReset">重开一局</button>
+        <button class="btn" id="btnTutorial">重看教学</button>
+        <button class="btn" id="btnBoard">挑战榜 (B)</button>
+      </div>
+      <div class="btnrow">
+        <button class="btn" id="btnJump10">试第 10 关</button>
+        <button class="btn" id="btnJump15">试第 15 关</button>
+        <button class="btn" id="btnClear">清空存档</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+__APP_JS__
+</script>
+</body>
+</html>

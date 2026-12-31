@@ -88,12 +88,29 @@ def make_bite():
     return x
 
 
+def make_bonus():
+    """连击续香：往上一挑的清脆双音（784 Hz → 1046 Hz），0.40s。"""
+    dur = 0.40
+    n = int(SR * dur)
+    t = np.arange(n) / SR
+    x = np.zeros(n)
+    for i, (f, amp) in enumerate(((784.0, 0.07), (1046.0, 0.07))):
+        t0 = i * 0.07
+        dt = t - t0
+        m = dt >= 0
+        env = np.minimum(1.0, dt[m] / 0.012) * np.exp(-dt[m] / 0.07)
+        x[m] += amp * np.sin(2 * np.pi * f * dt[m]) * env
+    return x
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     buzz = make_buzz()
     bite = make_bite()
+    bonus = make_bonus()
     write_wav(os.path.join(OUT, "sfx_buzz.wav"), buzz)
     write_wav(os.path.join(OUT, "sfx_bite.wav"), bite)
+    write_wav(os.path.join(OUT, "sfx_bonus.wav"), bonus)
     for name, x in (("sfx_buzz", buzz), ("sfx_bite", bite)):
         spec = np.abs(np.fft.rfft(x * np.hanning(len(x))))
         fr = np.fft.rfftfreq(len(x), 1 / SR)
